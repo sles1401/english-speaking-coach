@@ -22,10 +22,20 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const { mode = "free_chat", customTopic } = (req.body ?? {}) as {
+  const {
+    mode = "free_chat",
+    customTopic,
+    silenceDurationMs = 2200,
+  } = (req.body ?? {}) as {
     mode?: PracticeMode;
     customTopic?: string;
+    silenceDurationMs?: number;
   };
+
+  const clampedSilenceMs = Math.min(
+    5000,
+    Math.max(500, Number(silenceDurationMs) || 2200),
+  );
 
   try {
     const systemInstruction = buildSystemInstruction({
@@ -72,6 +82,10 @@ export default async function handler(req: any, res: any) {
       generation_config: {
         thinking_level: "minimal",
         speech_config: [{ voice: "Fola", language: "en-US" }],
+        audio_config: {
+          end_of_speech_sensitivity: "low",
+          silence_duration_ms: clampedSilenceMs,
+        },
       },
       api_version: "v1beta",
     });

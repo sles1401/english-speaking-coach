@@ -41,6 +41,7 @@ export function buildSystemInstruction({
     topicLine,
     focusLine,
     "Keep your spoken replies concise (2-4 sentences) so the learner gets plenty of time to speak.",
+    "Be extra patient when the learner pauses or hesitates to find a word—give them space to finish their thought.",
     "Do NOT interrupt the flow of conversation with long grammar lectures.",
     "Whenever you notice a helpful grammar, phrasing, or pronunciation improvement, silently call the `log_language_tip` tool with the original phrase, a more natural alternative, and a short 1-sentence explanation—while continuing the conversation naturally.",
   ]

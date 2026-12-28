@@ -51,6 +51,7 @@ const MODE_LABELS: Record<PracticeMode, string> = {
 export default function App() {
   const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean | null>(null);
   const [mode, setMode] = useState<PracticeMode>("free_chat");
+  const [silenceDurationMs, setSilenceDurationMs] = useState<number>(2200);
   const [customTopic, setCustomTopic] = useState("");
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("idle");
@@ -114,7 +115,7 @@ export default function App() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, customTopic }),
+        body: JSON.stringify({ mode, customTopic, silenceDurationMs }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -349,6 +350,20 @@ export default function App() {
                 {label}
               </option>
             ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="pause-select">Thinking Pause</label>
+          <select
+            id="pause-select"
+            value={silenceDurationMs}
+            disabled={connectionState !== "idle"}
+            onChange={(e) => setSilenceDurationMs(Number(e.target.value))}
+          >
+            <option value={1000}>Normal (1.0s)</option>
+            <option value={2200}>Relaxed (2.2s — Recommended)</option>
+            <option value={3500}>Extra Patient (3.5s)</option>
           </select>
         </div>
 
