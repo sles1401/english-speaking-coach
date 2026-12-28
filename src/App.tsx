@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
+import { exportSessionPdf } from "./pdfExport";
 
 type PracticeMode =
   | "free_chat"
@@ -497,8 +498,34 @@ export default function App() {
             <button
               type="button"
               className="btn-small"
-              onClick={() => window.print()}
-              disabled={transcripts.length === 0 && tips.length === 0 && progress.sessions.length === 0}
+              onClick={() => {
+                const hasCurrent = transcripts.length > 0 || tips.length > 0;
+                const latest = progress.sessions[0];
+                if (hasCurrent || !latest) {
+                  exportSessionPdf({
+                    modeLabel: MODE_LABELS[mode],
+                    topic: customTopic.trim() || undefined,
+                    dateIso: new Date().toISOString(),
+                    focusAreas: progress.focusAreas,
+                    tips,
+                    transcript: transcripts,
+                  });
+                } else {
+                  exportSessionPdf({
+                    modeLabel: MODE_LABELS[latest.mode] ?? latest.mode,
+                    topic: latest.topic,
+                    dateIso: latest.endedAt,
+                    focusAreas: progress.focusAreas,
+                    tips: latest.tips,
+                    transcript:
+                      latest.transcript ??
+                      latest.transcriptPreview.map((line) => ({
+                        source: line.startsWith("You:") ? "user" : "model",
+                        text: line.replace(/^(You|Coach):\s*/, ""),
+                      })),
+                  });
+                }
+              }}
             >
               Export PDF
             </button>
@@ -604,7 +631,26 @@ export default function App() {
                           <div className="history-actions">
                             <button
                               type="button"
-                              onClick={() => window.print()}
+                              onClick={() =>
+                                exportSessionPdf({
+                                  modeLabel: MODE_LABELS[s.mode] ?? s.mode,
+                                  topic: s.topic,
+                                  dateIso: s.endedAt,
+                                  focusAreas: progress.focusAreas,
+                                  tips: s.tips,
+                                  transcript:
+                                    s.transcript ??
+                                    s.transcriptPreview.map((line) => ({
+                                      source: line.startsWith("You:")
+                                        ? "user"
+                                        : "model",
+                                      text: line.replace(
+                                        /^(You|Coach):\s*/,
+                                        "",
+                                      ),
+                                    })),
+                                })
+                              }
                             >
                               Export Summary (PDF)
                             </button>
