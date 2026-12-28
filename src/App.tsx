@@ -492,7 +492,17 @@ export default function App() {
         </section>
 
         <section className="panel">
-          <h2>Live Feedback &amp; Focus Areas</h2>
+          <div className="panel-header-row">
+            <h2>Live Feedback &amp; Focus Areas</h2>
+            <button
+              type="button"
+              className="btn-small"
+              onClick={() => window.print()}
+              disabled={transcripts.length === 0 && tips.length === 0 && progress.sessions.length === 0}
+            >
+              Export PDF
+            </button>
+          </div>
           {tips.length === 0 ? (
             <p className="empty-state">
               Grammar, phrasing, and pronunciation tips will appear here as you
@@ -520,9 +530,15 @@ export default function App() {
             </ul>
           </div>
 
-          {progress.sessions.length > 0 && (
-            <div>
-              <h2>Conversation History</h2>
+          <div>
+            <h2>Conversation History</h2>
+            {progress.sessions.length === 0 ? (
+              <p className="empty-state">
+                No saved sessions yet. After speaking, click{" "}
+                <strong>End &amp; Save Session</strong> to save your
+                transcript and export it as a PDF here.
+              </p>
+            ) : (
               <div className="history-cards">
                 {progress.sessions.map((s) => {
                   const isOpen = expandedSessionId === s.id;
@@ -599,8 +615,8 @@ export default function App() {
                   );
                 })}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       </main>
     </div>
