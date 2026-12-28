@@ -373,3 +373,38 @@ button.danger {
   border-top: 1px dashed var(--border);
   font-size: 0.82rem;
 }
+
+.history-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+
+@media print {
+  body {
+    background: #ffffff;
+    color: #111827;
+  }
+
+  .controls-card,
+  .text-input-row,
+  .history-actions,
+  .status-pill,
+  .banner {
+    display: none !important;
+  }
+
+  .panel,
+  .history-card,
+  .tip-card {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+
+  .history-cards,
+  .transcript-list {
+    max-height: none;
+    overflow: visible;
+  }
+}

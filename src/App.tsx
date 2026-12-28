@@ -584,6 +584,15 @@ export default function App() {
                               ))}
                             </div>
                           )}
+
+                          <div className="history-actions">
+                            <button
+                              type="button"
+                              onClick={() => window.print()}
+                            >
+                              Export Summary (PDF)
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
