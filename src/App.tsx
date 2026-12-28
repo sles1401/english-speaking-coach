@@ -42,6 +42,13 @@ interface ProgressData {
   sessions: SessionRecord[];
 }
 
+const MODE_LABELS: Record<PracticeMode, string> = {
+  free_chat: "Free Chat",
+  discord_hangout: "Discord Speaking Partner",
+  job_interview: "Job Interview",
+  targeted_drill: "Targeted Pronunciation & Grammar Drill",
+};
+
 const STORAGE_KEY = "speakflow_progress_v1";
 
 function loadLocalProgress(): ProgressData | null {
