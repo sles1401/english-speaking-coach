@@ -33,6 +33,7 @@ interface SessionRecord {
   endedAt: string;
   tipsCount: number;
   tips: LanguageTip[];
+  transcript?: TranscriptEntry[];
   transcriptPreview: string[];
 }
 
@@ -41,12 +42,24 @@ interface ProgressData {
   sessions: SessionRecord[];
 }
 
-const MODE_LABELS: Record<PracticeMode, string> = {
-  free_chat: "Free Chat",
-  discord_hangout: "Discord Speaking Partner",
-  job_interview: "Job Interview",
-  targeted_drill: "Targeted Pronunciation & Grammar Drill",
-};
+const STORAGE_KEY = "speakflow_progress_v1";
+
+function loadLocalProgress(): ProgressData | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as ProgressData) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveLocalProgress(data: ProgressData) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export default function App() {
   const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean | null>(null);
@@ -63,6 +76,9 @@ export default function App() {
     focusAreas: [],
     sessions: [],
   });
+  const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
+    null,
+  );
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -77,9 +93,27 @@ export default function App() {
       .then((data) => setApiKeyConfigured(Boolean(data.apiKeyConfigured)))
       .catch(() => setApiKeyConfigured(false));
 
+    const cached = loadLocalProgress();
+    if (cached) {
+      setProgress(cached);
+    }
+
     fetch("/api/progress")
       .then((r) => r.json())
-      .then((data: ProgressData) => setProgress(data))
+      .then((data: ProgressData) => {
+        setProgress((prev) => {
+          const merged: ProgressData = {
+            focusAreas:
+              data.focusAreas?.length > 0 ? data.focusAreas : prev.focusAreas,
+            sessions:
+              prev.sessions.length >= (data.sessions?.length ?? 0)
+                ? prev.sessions
+                : data.sessions,
+          };
+          saveLocalProgress(merged);
+          return merged;
+        });
+      })
       .catch(() => {});
   }, []);
 
@@ -270,21 +304,27 @@ export default function App() {
         endedAt: new Date().toISOString(),
         tipsCount: tips.length,
         tips,
+        transcript: transcripts,
         transcriptPreview: transcripts
           .slice(-6)
           .map((t) => `${t.source === "user" ? "You" : "Coach"}: ${t.text}`),
       };
+      const optimistic: ProgressData = {
+        ...progress,
+        sessions: [record, ...progress.sessions].slice(0, 30),
+      };
+      setProgress(optimistic);
+      saveLocalProgress(optimistic);
+      setExpandedSessionId(record.id);
+
       try {
-        const res = await fetch("/api/progress", {
+        await fetch("/api/progress", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ session: record }),
         });
-        if (res.ok) {
-          setProgress(await res.json());
-        }
       } catch {
-        // Ignore persistence error on close
+        // Local storage already persisted the session
       }
     }
   }
@@ -475,16 +515,74 @@ export default function App() {
 
           {progress.sessions.length > 0 && (
             <div>
-              <h2>Recent Sessions</h2>
-              <ul className="history-list">
-                {progress.sessions.slice(0, 4).map((s) => (
-                  <li key={s.id}>
-                    <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong> —{" "}
-                    {s.tipsCount} tip{s.tipsCount === 1 ? "" : "s"} (
-                    {new Date(s.endedAt).toLocaleDateString()})
-                  </li>
-                ))}
-              </ul>
+              <h2>Conversation History</h2>
+              <div className="history-cards">
+                {progress.sessions.map((s) => {
+                  const isOpen = expandedSessionId === s.id;
+                  return (
+                    <div key={s.id} className="history-card">
+                      <button
+                        type="button"
+                        className="history-toggle"
+                        onClick={() =>
+                          setExpandedSessionId(isOpen ? null : s.id)
+                        }
+                      >
+                        <span>
+                          <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong>
+                          {s.topic ? ` · ${s.topic}` : ""}
+                        </span>
+                        <span className="history-meta">
+                          {new Date(s.endedAt).toLocaleString()} · {s.tipsCount}{" "}
+                          tip{s.tipsCount === 1 ? "" : "s"}{" "}
+                          {isOpen ? "▲" : "▼"}
+                        </span>
+                      </button>
+
+                      {isOpen && (
+                        <div className="history-details">
+                          {s.transcript && s.transcript.length > 0 ? (
+                            <div className="history-transcript">
+                              {s.transcript.map((line, idx) => (
+                                <p key={idx} className="history-line">
+                                  <strong>
+                                    {line.source === "user" ? "You" : "Coach"}:
+                                  </strong>{" "}
+                                  {line.text}
+                                </p>
+                              ))}
+                            </div>
+                          ) : (
+                            <div className="history-transcript">
+                              {s.transcriptPreview.map((line, idx) => (
+                                <p key={idx} className="history-line">
+                                  {line}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+
+                          {s.tips.length > 0 && (
+                            <div className="history-tips">
+                              {s.tips.map((t) => (
+                                <div key={t.id} className="history-tip">
+                                  <span className="tip-original">
+                                    {t.original}
+                                  </span>{" "}
+                                  →{" "}
+                                  <span className="tip-improved">
+                                    {t.improved}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </section>
