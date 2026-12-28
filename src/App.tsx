@@ -1,0 +1,479 @@
+import { useEffect, useRef, useState } from "react";
+import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
+
+type PracticeMode =
+  | "free_chat"
+  | "discord_hangout"
+  | "job_interview"
+  | "targeted_drill";
+
+type ConnectionState = "idle" | "connecting" | "connected";
+
+interface TranscriptEntry {
+  id: string;
+  source: "user" | "model";
+  text: string;
+  isFinal: boolean;
+}
+
+interface LanguageTip {
+  id: string;
+  category: "grammar" | "phrasing" | "pronunciation" | "vocabulary";
+  original: string;
+  improved: string;
+  explanation: string;
+  createdAt: string;
+}
+
+interface SessionRecord {
+  id: string;
+  mode: PracticeMode;
+  topic?: string;
+  startedAt: string;
+  endedAt: string;
+  tipsCount: number;
+  tips: LanguageTip[];
+  transcriptPreview: string[];
+}
+
+interface ProgressData {
+  focusAreas: string[];
+  sessions: SessionRecord[];
+}
+
+const MODE_LABELS: Record<PracticeMode, string> = {
+  free_chat: "Free Chat",
+  discord_hangout: "Discord Speaking Partner",
+  job_interview: "Job Interview",
+  targeted_drill: "Targeted Pronunciation & Grammar Drill",
+};
+
+export default function App() {
+  const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean | null>(null);
+  const [mode, setMode] = useState<PracticeMode>("free_chat");
+  const [customTopic, setCustomTopic] = useState("");
+  const [connectionState, setConnectionState] =
+    useState<ConnectionState>("idle");
+  const [muted, setMuted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
+  const [tips, setTips] = useState<LanguageTip[]>([]);
+  const [progress, setProgress] = useState<ProgressData>({
+    focusAreas: [],
+    sessions: [],
+  });
+  const [textDraft, setTextDraft] = useState("");
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const sessionRef = useRef<any>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const startedAtRef = useRef<string>("");
+  const interactionIdRef = useRef<string>("");
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((r) => r.json())
+      .then((data) => setApiKeyConfigured(Boolean(data.apiKeyConfigured)))
+      .catch(() => setApiKeyConfigured(false));
+
+    fetch("/api/progress")
+      .then((r) => r.json())
+      .then((data: ProgressData) => setProgress(data))
+      .catch(() => {});
+  }, []);
+
+  function upsertTranscript(
+    id: string,
+    source: "user" | "model",
+    delta: string,
+    isFinal: boolean,
+  ) {
+    setTranscripts((prev) => {
+      const idx = prev.findIndex((t) => t.id === id && t.source === source);
+      if (idx === -1) {
+        return [...prev, { id, source, text: delta, isFinal }];
+      }
+      const next = [...prev];
+      next[idx] = {
+        ...next[idx],
+        text: isFinal && delta ? delta : next[idx].text + delta,
+        isFinal: isFinal || next[idx].isFinal,
+      };
+      return next;
+    });
+  }
+
+  async function startSession() {
+    setError(null);
+    setConnectionState("connecting");
+    setTranscripts([]);
+    setTips([]);
+    setMuted(false);
+
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode, customTopic }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to start session");
+      }
+
+      const { interactionId, authToken } = data as {
+        interactionId: string;
+        authToken: string;
+      };
+      interactionIdRef.current = interactionId;
+      startedAtRef.current = new Date().toISOString();
+
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+      });
+      mediaStreamRef.current = mediaStream;
+
+      const clientAi = new GoogleGenAI({
+        apiKey: authToken,
+        apiVersion: "v1beta",
+      });
+      const transport = new InteractionWebRTCTransport({
+        mediaStream,
+        audioElement: audioRef.current ?? undefined,
+      });
+
+      const session = await (clientAi.interactions as any).connect(
+        interactionId,
+        { transport, api_version: "v1beta" },
+        { timeout_ms: 30_000 },
+      );
+      sessionRef.current = session;
+      setConnectionState("connected");
+
+      void listenLoop(clientAi, interactionId, transport, session);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to connect");
+      cleanupMedia();
+      setConnectionState("idle");
+    }
+  }
+
+  async function listenLoop(
+    clientAi: GoogleGenAI,
+    interactionId: string,
+    transport: InteractionWebRTCTransport,
+    initialSession: any,
+  ) {
+    let activeSession = initialSession;
+    try {
+      while (activeSession) {
+        for await (const event of activeSession.receive()) {
+          if (event.event_type === "output.transcript.start") {
+            upsertTranscript(
+              event.transcript_id,
+              event.source ?? "model",
+              event.text ?? "",
+              false,
+            );
+          } else if (event.event_type === "output.transcript.delta") {
+            upsertTranscript(
+              event.transcript_id,
+              event.source ?? "model",
+              event.text ?? "",
+              false,
+            );
+          } else if (event.event_type === "output.transcript.stop") {
+            upsertTranscript(
+              event.transcript_id,
+              event.source ?? "model",
+              event.text ?? "",
+              event.transcription_type === "final",
+            );
+          } else if (
+            event.event_type === "function_call" &&
+            event.name === "log_language_tip"
+          ) {
+            const args =
+              typeof event.arguments === "string"
+                ? JSON.parse(event.arguments)
+                : event.arguments ?? {};
+            const newTip: LanguageTip = {
+              id: event.call_id ?? crypto.randomUUID(),
+              category: args.category ?? "phrasing",
+              original: args.original ?? "",
+              improved: args.improved ?? "",
+              explanation: args.explanation ?? "",
+              createdAt: new Date().toISOString(),
+            };
+            setTips((prev) => [newTip, ...prev]);
+
+            await activeSession.send({
+              event_type: "function_result",
+              call_id: event.call_id,
+              name: event.name,
+              is_error: false,
+              result: JSON.stringify({ logged: true }),
+            });
+          } else if (event.event_type === "interaction.requires_reconnection") {
+            activeSession.detach();
+            activeSession = await (clientAi.interactions as any).connect(
+              interactionId,
+              { transport, api_version: "v1beta" },
+              { timeout_ms: 30_000 },
+            );
+            sessionRef.current = activeSession;
+            break;
+          } else if (event.event_type === "error") {
+            setError(event.error?.message ?? "Live session error");
+          }
+        }
+        if (sessionRef.current !== activeSession) {
+          break;
+        }
+      }
+    } catch {
+      // Session ended or disconnected
+    }
+  }
+
+  function cleanupMedia() {
+    if (mediaStreamRef.current) {
+      for (const track of mediaStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      mediaStreamRef.current = null;
+    }
+  }
+
+  async function endSession() {
+    const active = sessionRef.current;
+    sessionRef.current = null;
+    try {
+      await active?.complete?.();
+    } catch {
+      // Ignore close errors
+    }
+    cleanupMedia();
+    setConnectionState("idle");
+
+    if (transcripts.length > 0 || tips.length > 0) {
+      const record: SessionRecord = {
+        id: interactionIdRef.current || crypto.randomUUID(),
+        mode,
+        topic: customTopic.trim() || undefined,
+        startedAt: startedAtRef.current || new Date().toISOString(),
+        endedAt: new Date().toISOString(),
+        tipsCount: tips.length,
+        tips,
+        transcriptPreview: transcripts
+          .slice(-6)
+          .map((t) => `${t.source === "user" ? "You" : "Coach"}: ${t.text}`),
+      };
+      try {
+        const res = await fetch("/api/progress", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ session: record }),
+        });
+        if (res.ok) {
+          setProgress(await res.json());
+        }
+      } catch {
+        // Ignore persistence error on close
+      }
+    }
+  }
+
+  function toggleMute() {
+    const next = !muted;
+    setMuted(next);
+    sessionRef.current?.transport?.setAudioEnabled?.(!next);
+  }
+
+  async function sendTextMessage(e: React.FormEvent) {
+    e.preventDefault();
+    const text = textDraft.trim();
+    if (!text || !sessionRef.current) return;
+    setTextDraft("");
+    upsertTranscript(crypto.randomUUID(), "user", text, true);
+    await sessionRef.current.send({
+      event_type: "input",
+      content: [{ type: "text", text }],
+      mode: "immediate",
+    });
+  }
+
+  return (
+    <div className="app-shell">
+      <header className="header">
+        <div>
+          <h1>SpeakFlow — English Speaking Coach</h1>
+          <p className="subtitle">
+            Real-time voice conversation &amp; non-interrupting feedback powered
+            by Gemini Live API
+          </p>
+        </div>
+        <div className="status-pill">
+          <span className={`status-dot ${connectionState}`} />
+          {connectionState === "idle" && "Ready"}
+          {connectionState === "connecting" && "Connecting..."}
+          {connectionState === "connected" && "Live Voice Active"}
+        </div>
+      </header>
+
+      {apiKeyConfigured === false && (
+        <div className="banner">
+          <strong>Setup needed:</strong> Copy <code>.env.example</code> to{" "}
+          <code>.env</code> and add your <code>GEMINI_API_KEY</code> from Google
+          AI Studio, then restart the server.
+        </div>
+      )}
+
+      {error && <div className="banner error">{error}</div>}
+
+      <section className="controls-card">
+        <div className="field">
+          <label htmlFor="mode-select">Practice Mode</label>
+          <select
+            id="mode-select"
+            value={mode}
+            disabled={connectionState !== "idle"}
+            onChange={(e) => setMode(e.target.value as PracticeMode)}
+          >
+            {Object.entries(MODE_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="field">
+          <label htmlFor="topic-input">Topic (optional)</label>
+          <input
+            id="topic-input"
+            type="text"
+            placeholder="e.g., Talking with my Discord speaking partners"
+            value={customTopic}
+            disabled={connectionState !== "idle"}
+            onChange={(e) => setCustomTopic(e.target.value)}
+          />
+        </div>
+
+        <div className="btn-row">
+          {connectionState === "idle" ? (
+            <button
+              className="primary"
+              onClick={startSession}
+              disabled={apiKeyConfigured === false}
+            >
+              Start Voice Practice
+            </button>
+          ) : (
+            <>
+              <button onClick={toggleMute} disabled={connectionState !== "connected"}>
+                {muted ? "Unmute Mic" : "Mute Mic"}
+              </button>
+              <button className="danger" onClick={endSession}>
+                End &amp; Save Session
+              </button>
+            </>
+          )}
+        </div>
+      </section>
+
+      <audio ref={audioRef} autoPlay playsInline hidden />
+
+      <main className="main-grid">
+        <section className="panel">
+          <h2>Live Conversation</h2>
+          <div className="transcript-list">
+            {transcripts.length === 0 ? (
+              <p className="empty-state">
+                Press <strong>Start Voice Practice</strong> and start speaking.
+                Your live transcript will appear here.
+              </p>
+            ) : (
+              transcripts.map((item) => (
+                <div
+                  key={`${item.source}-${item.id}`}
+                  className={`bubble ${item.source}`}
+                >
+                  <span className="bubble-role">
+                    {item.source === "user" ? "You" : "SpeakFlow Coach"}
+                  </span>
+                  {item.text}
+                </div>
+              ))
+            )}
+          </div>
+
+          <form className="text-input-row" onSubmit={sendTextMessage}>
+            <input
+              type="text"
+              placeholder="Optional: type a message or interrupt..."
+              value={textDraft}
+              disabled={connectionState !== "connected"}
+              onChange={(e) => setTextDraft(e.target.value)}
+            />
+            <button
+              type="submit"
+              disabled={connectionState !== "connected" || !textDraft.trim()}
+            >
+              Send
+            </button>
+          </form>
+        </section>
+
+        <section className="panel">
+          <h2>Live Feedback &amp; Focus Areas</h2>
+          {tips.length === 0 ? (
+            <p className="empty-state">
+              Grammar, phrasing, and pronunciation tips will appear here as you
+              speak—without interrupting your flow.
+            </p>
+          ) : (
+            tips.map((tip) => (
+              <div key={tip.id} className="tip-card">
+                <span className="tip-badge">{tip.category}</span>
+                <div className="tip-diff">
+                  <span className="tip-original">{tip.original}</span>
+                  <span className="tip-improved">{tip.improved}</span>
+                </div>
+                <p className="tip-explanation">{tip.explanation}</p>
+              </div>
+            ))
+          )}
+
+          <div>
+            <h2>Your Focus Areas</h2>
+            <ul className="focus-list">
+              {progress.focusAreas.map((area, i) => (
+                <li key={i}>{area}</li>
+              ))}
+            </ul>
+          </div>
+
+          {progress.sessions.length > 0 && (
+            <div>
+              <h2>Recent Sessions</h2>
+              <ul className="history-list">
+                {progress.sessions.slice(0, 4).map((s) => (
+                  <li key={s.id}>
+                    <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong> —{" "}
+                    {s.tipsCount} tip{s.tipsCount === 1 ? "" : "s"} (
+                    {new Date(s.endedAt).toLocaleDateString()})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+}

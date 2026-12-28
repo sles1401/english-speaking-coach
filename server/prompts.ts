@@ -1,0 +1,49 @@
+export type PracticeMode =
+  | "free_chat"
+  | "discord_hangout"
+  | "job_interview"
+  | "targeted_drill";
+
+export interface PromptOptions {
+  mode: PracticeMode;
+  customTopic?: string;
+  focusAreas?: string[];
+}
+
+const MODE_DESCRIPTIONS: Record<PracticeMode, string> = {
+  free_chat:
+    "Have a relaxed, natural everyday conversation with the learner. Ask open-ended follow-up questions so they speak in full sentences.",
+  discord_hangout:
+    "Act like a friendly international speaking partner on a Discord voice channel. Keep the tone casual, supportive, and conversational.",
+  job_interview:
+    "Act as a supportive hiring manager conducting a realistic English job interview. Ask one interview question at a time and follow up on their answers.",
+  targeted_drill:
+    "Lead a focused speaking drill. Prompt the learner to speak 2-3 sentences at a time, gently coaching them on clear endings, natural phrasing, and complete sentences.",
+};
+
+export function buildSystemInstruction({
+  mode,
+  customTopic,
+  focusAreas,
+}: PromptOptions): string {
+  const modeGuide = MODE_DESCRIPTIONS[mode] ?? MODE_DESCRIPTIONS.free_chat;
+  const topicLine = customTopic?.trim()
+    ? `Suggested conversation topic: "${customTopic.trim()}".`
+    : "";
+  const focusLine =
+    focusAreas && focusAreas.length > 0
+      ? `Pay special attention to these recurring learner goals: ${focusAreas.join(", ")}.`
+      : "Watch for common speaking patterns like plural -s endings, missing verbs, and natural question phrasing.";
+
+  return [
+    "You are SpeakFlow, a warm, encouraging real-time English speaking coach.",
+    modeGuide,
+    topicLine,
+    focusLine,
+    "Keep your spoken replies concise (2-4 sentences) so the learner gets plenty of time to speak.",
+    "Do NOT interrupt the flow of conversation with long grammar lectures.",
+    "Whenever you notice a helpful grammar, phrasing, or pronunciation improvement, silently call the `log_language_tip` tool with the original phrase, a more natural alternative, and a short 1-sentence explanation—while continuing the conversation naturally.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
