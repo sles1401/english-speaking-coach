@@ -755,6 +755,43 @@ button.danger {
   color: #93c5fd;
 }
 
+.movie-toolbar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.movie-toolbar select {
+  flex: 1;
+  min-width: 120px;
+}
+
+.movie-phrases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.spoiler-toggle {
+  align-self: flex-start;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: 8px;
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fde68a;
+}
+
+.spoiler-box {
+  margin: 0;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(245, 158, 11, 0.3);
+  font-size: 0.84rem;
+  color: #e2e8f0;
+}
+
 .focus-list {
   margin: 0;
   padding-left: 18px;

@@ -43,6 +43,16 @@ interface VocabItem {
   createdAt: string;
 }
 
+interface MovieRec {
+  title: string;
+  year: string;
+  genre: string;
+  level: string;
+  whyGoodForEnglish: string;
+  spoilerSummary: string;
+  usefulPhrases: string[];
+}
+
 interface SessionRecord {
   id: string;
   mode: PracticeMode;
@@ -170,12 +180,16 @@ export default function App() {
     null,
   );
   const [rightTab, setRightTab] = useState<
-    "feedback" | "vocab" | "grammar" | "history"
+    "feedback" | "vocab" | "grammar" | "movies" | "history"
   >("feedback");
   const [grammarFilter, setGrammarFilter] = useState<
     "All" | TenseEntry["group"]
   >("All");
   const [grammarQuery, setGrammarQuery] = useState("");
+  const [movieGenre, setMovieGenre] = useState("Any");
+  const [movies, setMovies] = useState<MovieRec[]>([]);
+  const [loadingMovies, setLoadingMovies] = useState(false);
+  const [openSpoilers, setOpenSpoilers] = useState<Record<number, boolean>>({});
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -585,6 +599,30 @@ export default function App() {
   }
 
   const allVocab = progress.vocabulary ?? [];
+
+  async function generateMovies() {
+    setError(null);
+    setLoadingMovies(true);
+    setOpenSpoilers({});
+    try {
+      const res = await fetch("/api/movies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ genre: movieGenre, level: "Intermediate" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to generate movie recommendations");
+      }
+      setMovies(data.movies ?? []);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to load recommendations",
+      );
+    } finally {
+      setLoadingMovies(false);
+    }
+  }
   const pronunciationCount = tips.filter(
     (t) => t.category === "pronunciation",
   ).length;
@@ -858,6 +896,15 @@ export default function App() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={rightTab === "movies"}
+                  className={`tab-btn ${rightTab === "movies" ? "active" : ""}`}
+                  onClick={() => setRightTab("movies")}
+                >
+                  Movies
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={rightTab === "history"}
                   className={`tab-btn ${rightTab === "history" ? "active" : ""}`}
                   onClick={() => setRightTab("history")}
@@ -1082,6 +1129,114 @@ export default function App() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {rightTab === "movies" && (
+              <div className="panel-scroll">
+                <div className="movie-toolbar">
+                  <select
+                    value={movieGenre}
+                    onChange={(e) => setMovieGenre(e.target.value)}
+                    aria-label="Movie Genre"
+                  >
+                    <option value="Any">Any Genre</option>
+                    <option value="Comedy">Comedy</option>
+                    <option value="Drama">Drama</option>
+                    <option value="Animation">Animation</option>
+                    <option value="Workplace / Career">
+                      Workplace / Career
+                    </option>
+                    <option value="Sci-Fi">Sci-Fi</option>
+                  </select>
+                  <button
+                    type="button"
+                    className="primary btn-small"
+                    onClick={generateMovies}
+                    disabled={loadingMovies}
+                  >
+                    {loadingMovies
+                      ? "Generating..."
+                      : "Recommend Movies (with Spoilers)"}
+                  </button>
+                </div>
+
+                {movies.length === 0 ? (
+                  <p className="empty-state">
+                    Pick a genre and click{" "}
+                    <strong>Recommend Movies (with Spoilers)</strong> to get
+                    AI-curated films &amp; series for learning English, complete
+                    with full spoilers and useful phrases!
+                  </p>
+                ) : (
+                  <div className="tips-stack">
+                    {movies.map((m, idx) => {
+                      const spoilerOpen = Boolean(openSpoilers[idx]);
+                      return (
+                        <div key={idx} className="tip-card">
+                          <div className="tip-card-top">
+                            <span className="tip-badge">
+                              🎬 {m.genre} · {m.level}
+                            </span>
+                            <button
+                              type="button"
+                              className="listen-btn try-tense-btn"
+                              disabled={connectionState !== "idle"}
+                              onClick={() => {
+                                setMode("free_chat");
+                                setCustomTopic(
+                                  `Discussing the movie "${m.title}" (${m.year})`,
+                                );
+                              }}
+                            >
+                              Discuss Movie
+                            </button>
+                          </div>
+                          <strong className="grammar-title">
+                            {m.title} ({m.year})
+                          </strong>
+                          <p className="tip-explanation">
+                            {m.whyGoodForEnglish}
+                          </p>
+
+                          {m.usefulPhrases?.length > 0 && (
+                            <div className="movie-phrases">
+                              {m.usefulPhrases.map((p, i) => (
+                                <button
+                                  key={i}
+                                  type="button"
+                                  className="listen-btn"
+                                  onClick={() => speakWord(p)}
+                                  title="Click to hear pronunciation"
+                                >
+                                  🔊 "{p}"
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            className="spoiler-toggle"
+                            onClick={() =>
+                              setOpenSpoilers((prev) => ({
+                                ...prev,
+                                [idx]: !spoilerOpen,
+                              }))
+                            }
+                          >
+                            {spoilerOpen
+                              ? "Hide Spoiler ▲"
+                              : "Show Full Spoiler ▼"}
+                          </button>
+                          {spoilerOpen && (
+                            <p className="spoiler-box">{m.spoilerSummary}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
 

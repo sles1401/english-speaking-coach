@@ -3,7 +3,7 @@ import express from "express";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 import {
   buildSystemInstruction,
   type PracticeMode,
@@ -228,6 +228,67 @@ app.post("/api/session", async (req, res) => {
   } catch (err) {
     const message =
       err instanceof Error ? err.message : "Failed to create live session";
+    res.status(500).json({ error: message });
+  }
+});
+
+app.post("/api/movies", async (req, res) => {
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    res.status(400).json({
+      error:
+        "GEMINI_API_KEY is not configured. Copy .env.example to .env and add your Gemini API key.",
+    });
+    return;
+  }
+
+  const { genre = "Any", level = "Intermediate" } = (req.body ?? {}) as {
+    genre?: string;
+    level?: string;
+  };
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: `Recommend 3 great English-language movies or TV series for an ${level} English learner who enjoys "${genre}" stories. Include a clear full plot spoiler for each one so they can follow the story easily while focusing on listening, plus why it helps their English and 3 useful everyday phrases from it.`,
+      config: {
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              title: { type: Type.STRING },
+              year: { type: Type.STRING },
+              genre: { type: Type.STRING },
+              level: { type: Type.STRING },
+              whyGoodForEnglish: { type: Type.STRING },
+              spoilerSummary: { type: Type.STRING },
+              usefulPhrases: {
+                type: Type.ARRAY,
+                items: { type: Type.STRING },
+              },
+            },
+            required: [
+              "title",
+              "year",
+              "genre",
+              "level",
+              "whyGoodForEnglish",
+              "spoilerSummary",
+              "usefulPhrases",
+            ],
+          },
+        },
+      },
+    });
+
+    const movies = JSON.parse(response.text ?? "[]");
+    res.json({ movies });
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "Failed to generate recommendations";
     res.status(500).json({ error: message });
   }
 });
