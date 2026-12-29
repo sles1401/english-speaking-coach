@@ -107,6 +107,15 @@ const ROLEPLAY_SCENARIOS: Array<{
   },
 ];
 
+const QUICK_TOPICS = [
+  "Daily Life & Routines",
+  "Public Speaking & Presentations",
+  "Movies, Music & Hobbies",
+  "Work & Career Goals",
+  "Talking with Friends on Discord",
+  "Travel & Food",
+];
+
 const STORAGE_KEY = "speakflow_progress_v1";
 
 function loadLocalProgress(): ProgressData | null {
@@ -697,6 +706,25 @@ export default function App() {
             )}
           </div>
         </section>
+
+        {mode !== "roleplay" && (
+          <section className="topic-strip" aria-label="Quick Topics">
+            <span className="topic-strip-label">Quick Topics:</span>
+            {QUICK_TOPICS.map((topic) => (
+              <button
+                key={topic}
+                type="button"
+                disabled={connectionState !== "idle"}
+                className={`topic-chip ${customTopic === topic ? "active" : ""}`}
+                onClick={() =>
+                  setCustomTopic(customTopic === topic ? "" : topic)
+                }
+              >
+                {topic}
+              </button>
+            ))}
+          </section>
+        )}
 
         {mode === "roleplay" && (
           <section className="scenario-strip" aria-label="Roleplay Scenarios">
