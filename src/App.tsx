@@ -87,6 +87,7 @@ export default function App() {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null,
   );
+  const [rightTab, setRightTab] = useState<"feedback" | "history">("feedback");
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -494,7 +495,26 @@ export default function App() {
 
         <section className="panel">
           <div className="panel-header-row">
-            <h2>Live Feedback &amp; Focus Areas</h2>
+            <div className="tab-group" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "feedback"}
+                className={`tab-btn ${rightTab === "feedback" ? "active" : ""}`}
+                onClick={() => setRightTab("feedback")}
+              >
+                Feedback{tips.length > 0 ? ` (${tips.length})` : ""}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rightTab === "history"}
+                className={`tab-btn ${rightTab === "history" ? "active" : ""}`}
+                onClick={() => setRightTab("history")}
+              >
+                History ({progress.sessions.length})
+              </button>
+            </div>
             <button
               type="button"
               className="btn-small"
@@ -530,139 +550,147 @@ export default function App() {
               Export PDF
             </button>
           </div>
-          {tips.length === 0 ? (
-            <p className="empty-state">
-              Grammar, phrasing, and pronunciation tips will appear here as you
-              speak—without interrupting your flow.
-            </p>
-          ) : (
-            tips.map((tip) => (
-              <div key={tip.id} className="tip-card">
-                <span className="tip-badge">{tip.category}</span>
-                <div className="tip-diff">
-                  <span className="tip-original">{tip.original}</span>
-                  <span className="tip-improved">{tip.improved}</span>
-                </div>
-                <p className="tip-explanation">{tip.explanation}</p>
-              </div>
-            ))
-          )}
 
-          <div>
-            <h2>Your Focus Areas</h2>
-            <ul className="focus-list">
-              {progress.focusAreas.map((area, i) => (
-                <li key={i}>{area}</li>
-              ))}
-            </ul>
-          </div>
-
-          <div>
-            <h2>Conversation History</h2>
-            {progress.sessions.length === 0 ? (
-              <p className="empty-state">
-                No saved sessions yet. After speaking, click{" "}
-                <strong>End &amp; Save Session</strong> to save your
-                transcript and export it as a PDF here.
-              </p>
-            ) : (
-              <div className="history-cards">
-                {progress.sessions.map((s) => {
-                  const isOpen = expandedSessionId === s.id;
-                  return (
-                    <div key={s.id} className="history-card">
-                      <button
-                        type="button"
-                        className="history-toggle"
-                        onClick={() =>
-                          setExpandedSessionId(isOpen ? null : s.id)
-                        }
-                      >
-                        <span>
-                          <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong>
-                          {s.topic ? ` · ${s.topic}` : ""}
-                        </span>
-                        <span className="history-meta">
-                          {new Date(s.endedAt).toLocaleString()} · {s.tipsCount}{" "}
-                          tip{s.tipsCount === 1 ? "" : "s"}{" "}
-                          {isOpen ? "▲" : "▼"}
-                        </span>
-                      </button>
-
-                      {isOpen && (
-                        <div className="history-details">
-                          {s.transcript && s.transcript.length > 0 ? (
-                            <div className="history-transcript">
-                              {s.transcript.map((line, idx) => (
-                                <p key={idx} className="history-line">
-                                  <strong>
-                                    {line.source === "user" ? "You" : "Coach"}:
-                                  </strong>{" "}
-                                  {line.text}
-                                </p>
-                              ))}
-                            </div>
-                          ) : (
-                            <div className="history-transcript">
-                              {s.transcriptPreview.map((line, idx) => (
-                                <p key={idx} className="history-line">
-                                  {line}
-                                </p>
-                              ))}
-                            </div>
-                          )}
-
-                          {s.tips.length > 0 && (
-                            <div className="history-tips">
-                              {s.tips.map((t) => (
-                                <div key={t.id} className="history-tip">
-                                  <span className="tip-original">
-                                    {t.original}
-                                  </span>{" "}
-                                  →{" "}
-                                  <span className="tip-improved">
-                                    {t.improved}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-
-                          <div className="history-actions">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                exportSessionPdf({
-                                  modeLabel: MODE_LABELS[s.mode] ?? s.mode,
-                                  topic: s.topic,
-                                  dateIso: s.endedAt,
-                                  focusAreas: progress.focusAreas,
-                                  tips: s.tips,
-                                  transcript:
-                                    s.transcript ??
-                                    s.transcriptPreview.map((line) => ({
-                                      source: line.startsWith("You:")
-                                        ? "user"
-                                        : "model",
-                                      text: line.replace(
-                                        /^(You|Coach):\s*/,
-                                        "",
-                                      ),
-                                    })),
-                                })
-                              }
-                            >
-                              Export Summary (PDF)
-                            </button>
-                          </div>
-                        </div>
-                      )}
+          {rightTab === "feedback" ? (
+            <div className="panel-scroll">
+              {tips.length === 0 ? (
+                <p className="empty-state">
+                  Grammar, phrasing, and pronunciation tips will appear here as
+                  you speak—without interrupting your flow.
+                </p>
+              ) : (
+                <div className="tips-stack">
+                  {tips.map((tip) => (
+                    <div key={tip.id} className="tip-card">
+                      <span className="tip-badge">{tip.category}</span>
+                      <div className="tip-diff">
+                        <span className="tip-original">{tip.original}</span>
+                        <span className="tip-improved">{tip.improved}</span>
+                      </div>
+                      <p className="tip-explanation">{tip.explanation}</p>
                     </div>
-                  );
-                })}
+                  ))}
+                </div>
+              )}
+
+              <div className="focus-section">
+                <h3>Your Focus Areas</h3>
+                <ul className="focus-list">
+                  {progress.focusAreas.map((area, i) => (
+                    <li key={i}>{area}</li>
+                  ))}
+                </ul>
               </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="panel-scroll">
+              {progress.sessions.length === 0 ? (
+                <p className="empty-state">
+                  No saved sessions yet. After speaking, click{" "}
+                  <strong>End &amp; Save Session</strong> to save your
+                  transcript and export it as a PDF here.
+                </p>
+              ) : (
+                <div className="history-cards">
+                  {progress.sessions.map((s) => {
+                    const isOpen = expandedSessionId === s.id;
+                    return (
+                      <div key={s.id} className="history-card">
+                        <button
+                          type="button"
+                          className="history-toggle"
+                          onClick={() =>
+                            setExpandedSessionId(isOpen ? null : s.id)
+                          }
+                        >
+                          <span>
+                            <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong>
+                            {s.topic ? ` · ${s.topic}` : ""}
+                          </span>
+                          <span className="history-meta">
+                            {new Date(s.endedAt).toLocaleString()} ·{" "}
+                            {s.tipsCount} tip{s.tipsCount === 1 ? "" : "s"}{" "}
+                            {isOpen ? "▲" : "▼"}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="history-details">
+                            {s.transcript && s.transcript.length > 0 ? (
+                              <div className="history-transcript">
+                                {s.transcript.map((line, idx) => (
+                                  <p key={idx} className="history-line">
+                                    <strong>
+                                      {line.source === "user" ? "You" : "Coach"}
+                                      :
+                                    </strong>{" "}
+                                    {line.text}
+                                  </p>
+                                ))}
+                              </div>
+                            ) : (
+                              <div className="history-transcript">
+                                {s.transcriptPreview.map((line, idx) => (
+                                  <p key={idx} className="history-line">
+                                    {line}
+                                  </p>
+                                ))}
+                              </div>
+                            )}
+
+                            {s.tips.length > 0 && (
+                              <div className="history-tips">
+                                {s.tips.map((t) => (
+                                  <div key={t.id} className="history-tip">
+                                    <span className="tip-original">
+                                      {t.original}
+                                    </span>{" "}
+                                    →{" "}
+                                    <span className="tip-improved">
+                                      {t.improved}
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+
+                            <div className="history-actions">
+                              <button
+                                type="button"
+                                className="btn-small"
+                                onClick={() =>
+                                  exportSessionPdf({
+                                    modeLabel: MODE_LABELS[s.mode] ?? s.mode,
+                                    topic: s.topic,
+                                    dateIso: s.endedAt,
+                                    focusAreas: progress.focusAreas,
+                                    tips: s.tips,
+                                    transcript:
+                                      s.transcript ??
+                                      s.transcriptPreview.map((line) => ({
+                                        source: line.startsWith("You:")
+                                          ? "user"
+                                          : "model",
+                                        text: line.replace(
+                                          /^(You|Coach):\s*/,
+                                          "",
+                                        ),
+                                      })),
+                                  })
+                                }
+                              >
+                                Export Summary (PDF)
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>
