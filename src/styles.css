@@ -291,30 +291,72 @@ button.danger {
 }
 
 .bubble {
-  padding: 10px 14px;
-  border-radius: 10px;
-  max-width: 88%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  max-width: 85%;
   font-size: 0.94rem;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .bubble.user {
   align-self: flex-end;
-  background: rgba(99, 102, 241, 0.2);
-  border: 1px solid rgba(99, 102, 241, 0.45);
+  background: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.55);
+  border-bottom-right-radius: 4px;
 }
 
 .bubble.model {
   align-self: flex-start;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(52, 211, 153, 0.4);
+  border-bottom-left-radius: 4px;
 }
 
-.bubble-role {
-  display: block;
-  font-size: 0.75rem;
+.bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bubble.user .bubble-header {
+  justify-content: flex-end;
+}
+
+.bubble.user .bubble-text {
+  text-align: right;
+}
+
+.speaker-badge {
+  display: inline-block;
+  font-size: 0.72rem;
   font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.speaker-badge.user {
+  background: #6366f1;
+  color: #ffffff;
+}
+
+.speaker-badge.model {
+  background: #10b981;
+  color: #022c22;
+}
+
+.live-tag {
+  font-size: 0.72rem;
   color: var(--muted);
-  margin-bottom: 2px;
+  font-style: italic;
+}
+
+.bubble-text {
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .text-input-row {

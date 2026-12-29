@@ -93,6 +93,7 @@ export default function App() {
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const sessionRef = useRef<any>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const startedAtRef = useRef<string>("");
@@ -127,6 +128,10 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [transcripts]);
 
   function upsertTranscript(
     id: string,
@@ -537,13 +542,19 @@ export default function App() {
                   key={`${item.source}-${item.id}`}
                   className={`bubble ${item.source}`}
                 >
-                  <span className="bubble-role">
-                    {item.source === "user" ? "You" : "SpeakFlow Coach"}
-                  </span>
-                  {item.text}
+                  <div className="bubble-header">
+                    <span className={`speaker-badge ${item.source}`}>
+                      {item.source === "user" ? "You" : "SpeakFlow Coach"}
+                    </span>
+                    {!item.isFinal && (
+                      <span className="live-tag">speaking...</span>
+                    )}
+                  </div>
+                  <div className="bubble-text">{item.text}</div>
                 </div>
               ))
             )}
+            <div ref={transcriptEndRef} />
           </div>
 
           {holdToTalk && connectionState === "connected" && (
