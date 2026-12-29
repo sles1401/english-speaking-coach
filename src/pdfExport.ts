@@ -7,6 +7,12 @@ export interface PdfTip {
   explanation: string;
 }
 
+export interface PdfVocabItem {
+  word: string;
+  meaning: string;
+  example: string;
+}
+
 export interface PdfTranscriptLine {
   source: "user" | "model";
   text: string;
@@ -19,6 +25,7 @@ export interface PdfExportPayload {
   dateIso: string;
   focusAreas: string[];
   tips: PdfTip[];
+  vocabulary?: PdfVocabItem[];
   transcript: PdfTranscriptLine[];
 }
 
@@ -72,7 +79,7 @@ export function exportSessionPdf(payload: PdfExportPayload): void {
   doc.setTextColor(71, 85, 105);
   doc.text(`Mode: ${payload.modeLabel}`, margin + 14, y + 22);
   doc.text(
-    `Tips Logged: ${payload.tips.length}   |   Turns: ${payload.transcript.length}`,
+    `Tips: ${payload.tips.length}   |   Vocab: ${payload.vocabulary?.length ?? 0}   |   Turns: ${payload.transcript.length}`,
     pageWidth - margin - 14,
     y + 22,
     { align: "right" },
@@ -117,8 +124,31 @@ export function exportSessionPdf(payload: PdfExportPayload): void {
     y += 10;
   }
 
-  // Language & Grammar Tips Cards
-  drawSectionTitle("Language & Grammar Tips");
+  // Vocabulary List
+  if (payload.vocabulary && payload.vocabulary.length > 0) {
+    drawSectionTitle("Vocabulary List");
+    for (const item of payload.vocabulary) {
+      const defLines = doc.splitTextToSize(
+        `${item.meaning} — e.g. "${item.example}"`,
+        contentWidth - 24,
+      ) as string[];
+      ensureSpace(22 + defLines.length * 14);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(10.5);
+      doc.setTextColor(79, 70, 229);
+      doc.text(item.word, margin + 6, y);
+      y += 14;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(9.8);
+      doc.setTextColor(51, 65, 85);
+      doc.text(defLines, margin + 6, y);
+      y += defLines.length * 14 + 6;
+    }
+    y += 6;
+  }
+
+  // Language & Pronunciation Tips Cards
+  drawSectionTitle("Language & Pronunciation Tips");
   if (payload.tips.length === 0) {
     doc.setFont("helvetica", "italic");
     doc.setFontSize(10);
@@ -152,7 +182,6 @@ export function exportSessionPdf(payload: PdfExportPayload): void {
       doc.setDrawColor(226, 232, 240);
       doc.roundedRect(margin, y, contentWidth, cardHeight, 6, 6, "FD");
 
-      // Left accent bar
       doc.setFillColor(99, 102, 241);
       doc.rect(margin, y, 4, cardHeight, "F");
 

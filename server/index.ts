@@ -4,7 +4,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GoogleGenAI } from "@google/genai";
-import { buildSystemInstruction, type PracticeMode } from "./prompts.js";
+import {
+  buildSystemInstruction,
+  type PracticeMode,
+  type RoleplayScenario,
+} from "./prompts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
@@ -114,10 +118,12 @@ app.post("/api/session", async (req, res) => {
 
   const {
     mode = "free_chat",
+    roleplayScenario = "coffee_shop",
     customTopic,
     silenceDurationMs = 2200,
   } = req.body as {
     mode?: PracticeMode;
+    roleplayScenario?: RoleplayScenario;
     customTopic?: string;
     silenceDurationMs?: number;
   };
@@ -131,6 +137,7 @@ app.post("/api/session", async (req, res) => {
     const progress = await readProgress();
     const systemInstruction = buildSystemInstruction({
       mode,
+      roleplayScenario,
       customTopic,
       focusAreas: progress.focusAreas,
     });
@@ -170,6 +177,30 @@ app.post("/api/session", async (req, res) => {
               },
             },
             required: ["category", "original", "improved", "explanation"],
+          },
+        },
+        {
+          type: "function",
+          name: "log_vocabulary",
+          description:
+            "Automatically save a useful English word, idiom, or phrase introduced or clarified during conversation to the learner's vocabulary list.",
+          parameters: {
+            type: "object",
+            properties: {
+              word: {
+                type: "string",
+                description: "The English word or phrase.",
+              },
+              meaning: {
+                type: "string",
+                description: "Simple, clear English definition.",
+              },
+              example: {
+                type: "string",
+                description: "A short natural example sentence.",
+              },
+            },
+            required: ["word", "meaning", "example"],
           },
         },
       ],

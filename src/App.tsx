@@ -4,9 +4,17 @@ import { exportSessionPdf } from "./pdfExport";
 
 type PracticeMode =
   | "free_chat"
+  | "roleplay"
   | "discord_hangout"
   | "job_interview"
   | "targeted_drill";
+
+type RoleplayScenario =
+  | "coffee_shop"
+  | "job_interview"
+  | "hotel_travel"
+  | "doctor_visit"
+  | "custom";
 
 type ConnectionState = "idle" | "connecting" | "connected";
 
@@ -26,6 +34,14 @@ interface LanguageTip {
   createdAt: string;
 }
 
+interface VocabItem {
+  id: string;
+  word: string;
+  meaning: string;
+  example: string;
+  createdAt: string;
+}
+
 interface SessionRecord {
   id: string;
   mode: PracticeMode;
@@ -34,21 +50,62 @@ interface SessionRecord {
   endedAt: string;
   tipsCount: number;
   tips: LanguageTip[];
+  vocabulary?: VocabItem[];
   transcript?: TranscriptEntry[];
   transcriptPreview: string[];
 }
 
 interface ProgressData {
   focusAreas: string[];
+  vocabulary?: VocabItem[];
   sessions: SessionRecord[];
 }
 
 const MODE_LABELS: Record<PracticeMode, string> = {
   free_chat: "Free Chat",
+  roleplay: "Roleplay Simulation",
   discord_hangout: "Discord Speaking Partner",
   job_interview: "Job Interview",
   targeted_drill: "Targeted Pronunciation & Grammar Drill",
 };
+
+const ROLEPLAY_SCENARIOS: Array<{
+  id: RoleplayScenario;
+  label: string;
+  icon: string;
+  hint: string;
+}> = [
+  {
+    id: "coffee_shop",
+    label: "Coffee Shop",
+    icon: "☕",
+    hint: "Order a drink & chat with the barista",
+  },
+  {
+    id: "job_interview",
+    label: "Job Interview",
+    icon: "💼",
+    hint: "Answer real interview questions",
+  },
+  {
+    id: "hotel_travel",
+    label: "Hotel & Travel",
+    icon: "🏨",
+    hint: "Check in & ask for recommendations",
+  },
+  {
+    id: "doctor_visit",
+    label: "Clinic Visit",
+    icon: "🩺",
+    hint: "Describe symptoms & understand advice",
+  },
+  {
+    id: "custom",
+    label: "Custom Scene",
+    icon: "✨",
+    hint: "Use your own topic below",
+  },
+];
 
 const STORAGE_KEY = "speakflow_progress_v1";
 
@@ -69,9 +126,20 @@ function saveLocalProgress(data: ProgressData) {
   }
 }
 
+function speakWord(text: string) {
+  if (!("speechSynthesis" in window) || !text.trim()) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-US";
+  utterance.rate = 0.92;
+  window.speechSynthesis.speak(utterance);
+}
+
 export default function App() {
   const [apiKeyConfigured, setApiKeyConfigured] = useState<boolean | null>(null);
   const [mode, setMode] = useState<PracticeMode>("free_chat");
+  const [roleplayScenario, setRoleplayScenario] =
+    useState<RoleplayScenario>("coffee_shop");
   const [silenceDurationMs, setSilenceDurationMs] = useState<number>(2200);
   const [customTopic, setCustomTopic] = useState("");
   const [connectionState, setConnectionState] =
@@ -82,14 +150,18 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [tips, setTips] = useState<LanguageTip[]>([]);
+  const [sessionVocab, setSessionVocab] = useState<VocabItem[]>([]);
   const [progress, setProgress] = useState<ProgressData>({
     focusAreas: [],
+    vocabulary: [],
     sessions: [],
   });
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null,
   );
-  const [rightTab, setRightTab] = useState<"feedback" | "history">("feedback");
+  const [rightTab, setRightTab] = useState<"feedback" | "vocab" | "history">(
+    "feedback",
+  );
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -117,6 +189,7 @@ export default function App() {
           const merged: ProgressData = {
             focusAreas:
               data.focusAreas?.length > 0 ? data.focusAreas : prev.focusAreas,
+            vocabulary: prev.vocabulary ?? [],
             sessions:
               prev.sessions.length >= (data.sessions?.length ?? 0)
                 ? prev.sessions
@@ -159,6 +232,7 @@ export default function App() {
     setConnectionState("connecting");
     setTranscripts([]);
     setTips([]);
+    setSessionVocab([]);
     setMuted(holdToTalk);
     setIsHoldingMic(false);
 
@@ -166,7 +240,12 @@ export default function App() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, customTopic, silenceDurationMs }),
+        body: JSON.stringify({
+          mode,
+          roleplayScenario,
+          customTopic,
+          silenceDurationMs,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -273,6 +352,48 @@ export default function App() {
               is_error: false,
               result: JSON.stringify({ logged: true }),
             });
+          } else if (
+            event.event_type === "function_call" &&
+            event.name === "log_vocabulary"
+          ) {
+            const args =
+              typeof event.arguments === "string"
+                ? JSON.parse(event.arguments)
+                : event.arguments ?? {};
+            const item: VocabItem = {
+              id: event.call_id ?? crypto.randomUUID(),
+              word: args.word ?? "",
+              meaning: args.meaning ?? "",
+              example: args.example ?? "",
+              createdAt: new Date().toISOString(),
+            };
+            if (item.word) {
+              setSessionVocab((prev) => [item, ...prev]);
+              setProgress((prev) => {
+                const existing = prev.vocabulary ?? [];
+                if (
+                  existing.some(
+                    (v) => v.word.toLowerCase() === item.word.toLowerCase(),
+                  )
+                ) {
+                  return prev;
+                }
+                const next = {
+                  ...prev,
+                  vocabulary: [item, ...existing].slice(0, 100),
+                };
+                saveLocalProgress(next);
+                return next;
+              });
+            }
+
+            await activeSession.send({
+              event_type: "function_result",
+              call_id: event.call_id,
+              name: event.name,
+              is_error: false,
+              result: JSON.stringify({ saved: true }),
+            });
           } else if (event.event_type === "interaction.requires_reconnection") {
             activeSession.detach();
             activeSession = await (clientAi.interactions as any).connect(
@@ -315,15 +436,24 @@ export default function App() {
     cleanupMedia();
     setConnectionState("idle");
 
-    if (transcripts.length > 0 || tips.length > 0) {
+    if (
+      transcripts.length > 0 ||
+      tips.length > 0 ||
+      sessionVocab.length > 0
+    ) {
       const record: SessionRecord = {
         id: interactionIdRef.current || crypto.randomUUID(),
         mode,
-        topic: customTopic.trim() || undefined,
+        topic:
+          customTopic.trim() ||
+          (mode === "roleplay"
+            ? ROLEPLAY_SCENARIOS.find((s) => s.id === roleplayScenario)?.label
+            : undefined),
         startedAt: startedAtRef.current || new Date().toISOString(),
         endedAt: new Date().toISOString(),
         tipsCount: tips.length,
         tips,
+        vocabulary: sessionVocab,
         transcript: transcripts,
         transcriptPreview: transcripts
           .slice(-6)
@@ -419,376 +549,499 @@ export default function App() {
     });
   }
 
+  const allVocab = progress.vocabulary ?? [];
+  const pronunciationCount = tips.filter(
+    (t) => t.category === "pronunciation",
+  ).length;
+
   return (
-    <div className="app-shell">
-      <header className="header">
-        <div>
-          <h1>SpeakFlow — English Speaking Coach</h1>
-          <p className="subtitle">
-            Real-time voice conversation &amp; non-interrupting feedback powered
-            by Gemini Live API
-          </p>
-        </div>
-        <div className="status-pill">
-          <span className={`status-dot ${connectionState}`} />
-          {connectionState === "idle" && "Ready"}
-          {connectionState === "connecting" && "Connecting..."}
-          {connectionState === "connected" && "Live Voice Active"}
-        </div>
-      </header>
-
-      {apiKeyConfigured === false && (
-        <div className="banner">
-          <strong>Setup needed:</strong> Copy <code>.env.example</code> to{" "}
-          <code>.env</code> and add your <code>GEMINI_API_KEY</code> from Google
-          AI Studio, then restart the server.
-        </div>
-      )}
-
-      {error && <div className="banner error">{error}</div>}
-
-      <section className="controls-card">
-        <div className="field">
-          <label htmlFor="mode-select">Practice Mode</label>
-          <select
-            id="mode-select"
-            value={mode}
-            disabled={connectionState !== "idle"}
-            onChange={(e) => setMode(e.target.value as PracticeMode)}
-          >
-            {Object.entries(MODE_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="pause-select">Thinking Pause</label>
-          <select
-            id="pause-select"
-            value={silenceDurationMs}
-            disabled={connectionState !== "idle"}
-            onChange={(e) => setSilenceDurationMs(Number(e.target.value))}
-          >
-            <option value={1000}>Normal (1.0s)</option>
-            <option value={2200}>Relaxed (2.2s — Recommended)</option>
-            <option value={3500}>Extra Patient (3.5s)</option>
-          </select>
-        </div>
-
-        <div className="field">
-          <label htmlFor="topic-input">Topic (optional)</label>
-          <input
-            id="topic-input"
-            type="text"
-            placeholder="e.g., Talking with my Discord speaking partners"
-            value={customTopic}
-            disabled={connectionState !== "idle"}
-            onChange={(e) => setCustomTopic(e.target.value)}
-          />
-        </div>
-
-        <div className="btn-row">
-          <button
-            type="button"
-            className={holdToTalk ? "primary" : ""}
-            onClick={toggleHoldToTalkMode}
-            title="Keep mic muted until you hold the Speak button or Spacebar"
-          >
-            {holdToTalk ? "Hold Mic: ON" : "Hold Mic: OFF"}
-          </button>
-          {connectionState === "idle" ? (
-            <button
-              className="primary"
-              onClick={startSession}
-              disabled={apiKeyConfigured === false}
+    <div className="app-backdrop">
+      <div className="app-shell">
+        <header className="header">
+          <div className="brand">
+            <div
+              className={`voice-orb ${connectionState} ${isHoldingMic ? "speaking" : ""}`}
+              aria-hidden="true"
             >
-              Start Voice Practice
-            </button>
-          ) : (
-            <>
-              {!holdToTalk && (
-                <button
-                  onClick={toggleMute}
-                  disabled={connectionState !== "connected"}
-                >
-                  {muted ? "Unmute Mic" : "Mute Mic"}
-                </button>
-              )}
-              <button className="danger" onClick={endSession}>
-                End &amp; Save Session
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-
-      <audio ref={audioRef} autoPlay playsInline hidden />
-
-      <main className="main-grid">
-        <section className="panel">
-          <h2>Live Conversation</h2>
-          <div className="transcript-list">
-            {transcripts.length === 0 ? (
-              <p className="empty-state">
-                Press <strong>Start Voice Practice</strong> and start speaking.
-                Your live transcript will appear here.
+              <span className="orb-core" />
+            </div>
+            <div>
+              <h1>SpeakFlow</h1>
+              <p className="subtitle">
+                Interactive English Studio · Roleplay, Vocab &amp; Pronunciation
               </p>
-            ) : (
-              transcripts.map((item) => (
-                <div
-                  key={`${item.source}-${item.id}`}
-                  className={`bubble ${item.source}`}
-                >
-                  <div className="bubble-header">
-                    <span className={`speaker-badge ${item.source}`}>
-                      {item.source === "user" ? "You" : "SpeakFlow Coach"}
-                    </span>
-                    {!item.isFinal && (
-                      <span className="live-tag">speaking...</span>
-                    )}
-                  </div>
-                  <div className="bubble-text">{item.text}</div>
-                </div>
-              ))
+            </div>
+          </div>
+          <div className="status-pill">
+            <span className={`status-dot ${connectionState}`} />
+            {connectionState === "idle" && "Ready to Practice"}
+            {connectionState === "connecting" && "Connecting Studio..."}
+            {connectionState === "connected" && (
+              <span className="wave-inline">
+                Live Voice
+                <span className="wave-bars" aria-hidden="true">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </span>
             )}
-            <div ref={transcriptEndRef} />
+          </div>
+        </header>
+
+        {apiKeyConfigured === false && (
+          <div className="banner">
+            <strong>Setup needed:</strong> Copy <code>.env.example</code> to{" "}
+            <code>.env</code> and add your <code>GEMINI_API_KEY</code> from
+            Google AI Studio, then restart the server.
+          </div>
+        )}
+
+        {error && <div className="banner error">{error}</div>}
+
+        <section className="controls-card">
+          <div className="field">
+            <label htmlFor="mode-select">Practice Mode</label>
+            <select
+              id="mode-select"
+              value={mode}
+              disabled={connectionState !== "idle"}
+              onChange={(e) => setMode(e.target.value as PracticeMode)}
+            >
+              {Object.entries(MODE_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {holdToTalk && connectionState === "connected" && (
-            <button
-              type="button"
-              className={`hold-mic-btn ${isHoldingMic ? "holding" : ""}`}
-              onPointerDown={startHoldMic}
-              onPointerUp={stopHoldMic}
-              onPointerLeave={stopHoldMic}
-              onPointerCancel={stopHoldMic}
+          <div className="field">
+            <label htmlFor="pause-select">Thinking Pause</label>
+            <select
+              id="pause-select"
+              value={silenceDurationMs}
+              disabled={connectionState !== "idle"}
+              onChange={(e) => setSilenceDurationMs(Number(e.target.value))}
             >
-              {isHoldingMic
-                ? "Listening... Release when done"
-                : "Hold to Speak (or hold Spacebar)"}
-            </button>
-          )}
+              <option value={1000}>Normal (1.0s)</option>
+              <option value={2200}>Relaxed (2.2s — Recommended)</option>
+              <option value={3500}>Extra Patient (3.5s)</option>
+            </select>
+          </div>
 
-          <form className="text-input-row" onSubmit={sendTextMessage}>
+          <div className="field">
+            <label htmlFor="topic-input">Topic (optional)</label>
             <input
+              id="topic-input"
               type="text"
-              placeholder="Optional: type a message or interrupt..."
-              value={textDraft}
-              disabled={connectionState !== "connected"}
-              onChange={(e) => setTextDraft(e.target.value)}
+              placeholder="e.g., Ordering coffee or talking about movies"
+              value={customTopic}
+              disabled={connectionState !== "idle"}
+              onChange={(e) => setCustomTopic(e.target.value)}
             />
-            <button
-              type="submit"
-              disabled={connectionState !== "connected" || !textDraft.trim()}
-            >
-              Send
-            </button>
-          </form>
-        </section>
-
-        <section className="panel">
-          <div className="panel-header-row">
-            <div className="tab-group" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "feedback"}
-                className={`tab-btn ${rightTab === "feedback" ? "active" : ""}`}
-                onClick={() => setRightTab("feedback")}
-              >
-                Feedback{tips.length > 0 ? ` (${tips.length})` : ""}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={rightTab === "history"}
-                className={`tab-btn ${rightTab === "history" ? "active" : ""}`}
-                onClick={() => setRightTab("history")}
-              >
-                History ({progress.sessions.length})
-              </button>
-            </div>
-            <button
-              type="button"
-              className="btn-small"
-              onClick={() => {
-                const hasCurrent = transcripts.length > 0 || tips.length > 0;
-                const latest = progress.sessions[0];
-                if (hasCurrent || !latest) {
-                  exportSessionPdf({
-                    modeLabel: MODE_LABELS[mode],
-                    topic: customTopic.trim() || undefined,
-                    dateIso: new Date().toISOString(),
-                    focusAreas: progress.focusAreas,
-                    tips,
-                    transcript: transcripts,
-                  });
-                } else {
-                  exportSessionPdf({
-                    modeLabel: MODE_LABELS[latest.mode] ?? latest.mode,
-                    topic: latest.topic,
-                    dateIso: latest.endedAt,
-                    focusAreas: progress.focusAreas,
-                    tips: latest.tips,
-                    transcript:
-                      latest.transcript ??
-                      latest.transcriptPreview.map((line) => ({
-                        source: line.startsWith("You:") ? "user" : "model",
-                        text: line.replace(/^(You|Coach):\s*/, ""),
-                      })),
-                  });
-                }
-              }}
-            >
-              Export PDF
-            </button>
           </div>
 
-          {rightTab === "feedback" ? (
-            <div className="panel-scroll">
-              {tips.length === 0 ? (
-                <p className="empty-state">
-                  Grammar, phrasing, and pronunciation tips will appear here as
-                  you speak—without interrupting your flow.
-                </p>
-              ) : (
-                <div className="tips-stack">
-                  {tips.map((tip) => (
-                    <div key={tip.id} className="tip-card">
-                      <span className="tip-badge">{tip.category}</span>
-                      <div className="tip-diff">
-                        <span className="tip-original">{tip.original}</span>
-                        <span className="tip-improved">{tip.improved}</span>
-                      </div>
-                      <p className="tip-explanation">{tip.explanation}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="focus-section">
-                <h3>Your Focus Areas</h3>
-                <ul className="focus-list">
-                  {progress.focusAreas.map((area, i) => (
-                    <li key={i}>{area}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : (
-            <div className="panel-scroll">
-              {progress.sessions.length === 0 ? (
-                <p className="empty-state">
-                  No saved sessions yet. After speaking, click{" "}
-                  <strong>End &amp; Save Session</strong> to save your
-                  transcript and export it as a PDF here.
-                </p>
-              ) : (
-                <div className="history-cards">
-                  {progress.sessions.map((s) => {
-                    const isOpen = expandedSessionId === s.id;
-                    return (
-                      <div key={s.id} className="history-card">
-                        <button
-                          type="button"
-                          className="history-toggle"
-                          onClick={() =>
-                            setExpandedSessionId(isOpen ? null : s.id)
-                          }
-                        >
-                          <span>
-                            <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong>
-                            {s.topic ? ` · ${s.topic}` : ""}
-                          </span>
-                          <span className="history-meta">
-                            {new Date(s.endedAt).toLocaleString()} ·{" "}
-                            {s.tipsCount} tip{s.tipsCount === 1 ? "" : "s"}{" "}
-                            {isOpen ? "▲" : "▼"}
-                          </span>
-                        </button>
-
-                        {isOpen && (
-                          <div className="history-details">
-                            {s.transcript && s.transcript.length > 0 ? (
-                              <div className="history-transcript">
-                                {s.transcript.map((line, idx) => (
-                                  <p key={idx} className="history-line">
-                                    <strong>
-                                      {line.source === "user" ? "You" : "Coach"}
-                                      :
-                                    </strong>{" "}
-                                    {line.text}
-                                  </p>
-                                ))}
-                              </div>
-                            ) : (
-                              <div className="history-transcript">
-                                {s.transcriptPreview.map((line, idx) => (
-                                  <p key={idx} className="history-line">
-                                    {line}
-                                  </p>
-                                ))}
-                              </div>
-                            )}
-
-                            {s.tips.length > 0 && (
-                              <div className="history-tips">
-                                {s.tips.map((t) => (
-                                  <div key={t.id} className="history-tip">
-                                    <span className="tip-original">
-                                      {t.original}
-                                    </span>{" "}
-                                    →{" "}
-                                    <span className="tip-improved">
-                                      {t.improved}
-                                    </span>
-                                  </div>
-                                ))}
-                              </div>
-                            )}
-
-                            <div className="history-actions">
-                              <button
-                                type="button"
-                                className="btn-small"
-                                onClick={() =>
-                                  exportSessionPdf({
-                                    modeLabel: MODE_LABELS[s.mode] ?? s.mode,
-                                    topic: s.topic,
-                                    dateIso: s.endedAt,
-                                    focusAreas: progress.focusAreas,
-                                    tips: s.tips,
-                                    transcript:
-                                      s.transcript ??
-                                      s.transcriptPreview.map((line) => ({
-                                        source: line.startsWith("You:")
-                                          ? "user"
-                                          : "model",
-                                        text: line.replace(
-                                          /^(You|Coach):\s*/,
-                                          "",
-                                        ),
-                                      })),
-                                  })
-                                }
-                              >
-                                Export Summary (PDF)
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="btn-row">
+            <button
+              type="button"
+              className={holdToTalk ? "primary" : ""}
+              onClick={toggleHoldToTalkMode}
+              title="Keep mic muted until you hold the Speak button or Spacebar"
+            >
+              {holdToTalk ? "Hold Mic: ON" : "Hold Mic: OFF"}
+            </button>
+            {connectionState === "idle" ? (
+              <button
+                className="primary glow-btn"
+                onClick={startSession}
+                disabled={apiKeyConfigured === false}
+              >
+                Start Voice Practice
+              </button>
+            ) : (
+              <>
+                {!holdToTalk && (
+                  <button
+                    onClick={toggleMute}
+                    disabled={connectionState !== "connected"}
+                  >
+                    {muted ? "Unmute Mic" : "Mute Mic"}
+                  </button>
+                )}
+                <button className="danger" onClick={endSession}>
+                  End &amp; Save
+                </button>
+              </>
+            )}
+          </div>
         </section>
-      </main>
+
+        {mode === "roleplay" && (
+          <section className="scenario-strip" aria-label="Roleplay Scenarios">
+            {ROLEPLAY_SCENARIOS.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                disabled={connectionState !== "idle"}
+                className={`scenario-card ${roleplayScenario === sc.id ? "active" : ""}`}
+                onClick={() => setRoleplayScenario(sc.id)}
+              >
+                <span className="scenario-icon">{sc.icon}</span>
+                <span className="scenario-text">
+                  <strong>{sc.label}</strong>
+                  <small>{sc.hint}</small>
+                </span>
+              </button>
+            ))}
+          </section>
+        )}
+
+        <audio ref={audioRef} autoPlay playsInline hidden />
+
+        <main className="main-grid">
+          <section className="panel">
+            <div className="panel-header-row">
+              <h2>Live Conversation</h2>
+              <span className="panel-pill">
+                {transcripts.length} turn{transcripts.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <div className="transcript-list">
+              {transcripts.length === 0 ? (
+                <div className="empty-hero">
+                  <div className="empty-art">🎙️</div>
+                  <p>
+                    Press <strong>Start Voice Practice</strong> and speak
+                    naturally. Your messages appear on the{" "}
+                    <strong>right</strong>, and SpeakFlow Coach replies on the{" "}
+                    <strong>left</strong>.
+                  </p>
+                </div>
+              ) : (
+                transcripts.map((item) => (
+                  <div
+                    key={`${item.source}-${item.id}`}
+                    className={`bubble ${item.source}`}
+                  >
+                    <div className="bubble-header">
+                      <span className={`speaker-badge ${item.source}`}>
+                        {item.source === "user" ? "You" : "SpeakFlow Coach"}
+                      </span>
+                      {!item.isFinal && (
+                        <span className="live-tag">speaking...</span>
+                      )}
+                    </div>
+                    <div className="bubble-text">{item.text}</div>
+                  </div>
+                ))
+              )}
+              <div ref={transcriptEndRef} />
+            </div>
+
+            {holdToTalk && connectionState === "connected" && (
+              <button
+                type="button"
+                className={`hold-mic-btn ${isHoldingMic ? "holding" : ""}`}
+                onPointerDown={startHoldMic}
+                onPointerUp={stopHoldMic}
+                onPointerLeave={stopHoldMic}
+                onPointerCancel={stopHoldMic}
+              >
+                {isHoldingMic
+                  ? "Listening... Release when done"
+                  : "Hold to Speak (or hold Spacebar)"}
+              </button>
+            )}
+
+            <form className="text-input-row" onSubmit={sendTextMessage}>
+              <input
+                type="text"
+                placeholder="Optional: type a message or interrupt..."
+                value={textDraft}
+                disabled={connectionState !== "connected"}
+                onChange={(e) => setTextDraft(e.target.value)}
+              />
+              <button
+                type="submit"
+                disabled={connectionState !== "connected" || !textDraft.trim()}
+              >
+                Send
+              </button>
+            </form>
+          </section>
+
+          <section className="panel">
+            <div className="panel-header-row">
+              <div className="tab-group" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "feedback"}
+                  className={`tab-btn ${rightTab === "feedback" ? "active" : ""}`}
+                  onClick={() => setRightTab("feedback")}
+                >
+                  Feedback{tips.length > 0 ? ` (${tips.length})` : ""}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "vocab"}
+                  className={`tab-btn ${rightTab === "vocab" ? "active" : ""}`}
+                  onClick={() => setRightTab("vocab")}
+                >
+                  Vocab ({allVocab.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === "history"}
+                  className={`tab-btn ${rightTab === "history" ? "active" : ""}`}
+                  onClick={() => setRightTab("history")}
+                >
+                  History ({progress.sessions.length})
+                </button>
+              </div>
+              <button
+                type="button"
+                className="btn-small"
+                onClick={() => {
+                  const hasCurrent =
+                    transcripts.length > 0 ||
+                    tips.length > 0 ||
+                    sessionVocab.length > 0;
+                  const latest = progress.sessions[0];
+                  if (hasCurrent || !latest) {
+                    exportSessionPdf({
+                      modeLabel: MODE_LABELS[mode],
+                      topic: customTopic.trim() || undefined,
+                      dateIso: new Date().toISOString(),
+                      focusAreas: progress.focusAreas,
+                      tips,
+                      vocabulary: sessionVocab.length > 0 ? sessionVocab : allVocab.slice(0, 10),
+                      transcript: transcripts,
+                    });
+                  } else {
+                    exportSessionPdf({
+                      modeLabel: MODE_LABELS[latest.mode] ?? latest.mode,
+                      topic: latest.topic,
+                      dateIso: latest.endedAt,
+                      focusAreas: progress.focusAreas,
+                      tips: latest.tips,
+                      vocabulary: latest.vocabulary ?? [],
+                      transcript:
+                        latest.transcript ??
+                        latest.transcriptPreview.map((line) => ({
+                          source: line.startsWith("You:") ? "user" : "model",
+                          text: line.replace(/^(You|Coach):\s*/, ""),
+                        })),
+                    });
+                  }
+                }}
+              >
+                Export PDF
+              </button>
+            </div>
+
+            {rightTab === "feedback" && (
+              <div className="panel-scroll">
+                {pronunciationCount > 0 && (
+                  <div className="pronunciation-summary">
+                    <span>🗣️ Pronunciation insights this session:</span>
+                    <strong>{pronunciationCount}</strong>
+                  </div>
+                )}
+
+                {tips.length === 0 ? (
+                  <p className="empty-state">
+                    Grammar, phrasing, and pronunciation analysis will appear
+                    here automatically as you speak—with a{" "}
+                    <strong>Listen</strong> button to hear the right
+                    pronunciation.
+                  </p>
+                ) : (
+                  <div className="tips-stack">
+                    {tips.map((tip) => (
+                      <div key={tip.id} className="tip-card">
+                        <div className="tip-card-top">
+                          <span className={`tip-badge ${tip.category}`}>
+                            {tip.category}
+                          </span>
+                          <button
+                            type="button"
+                            className="listen-btn"
+                            onClick={() => speakWord(tip.improved)}
+                            title="Hear natural pronunciation"
+                          >
+                            🔊 Listen
+                          </button>
+                        </div>
+                        <div className="tip-diff">
+                          <span className="tip-original">{tip.original}</span>
+                          <span className="tip-improved">{tip.improved}</span>
+                        </div>
+                        <p className="tip-explanation">{tip.explanation}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="focus-section">
+                  <h3>Your Focus Areas</h3>
+                  <ul className="focus-list">
+                    {progress.focusAreas.map((area, i) => (
+                      <li key={i}>{area}</li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {rightTab === "vocab" && (
+              <div className="panel-scroll">
+                {allVocab.length === 0 ? (
+                  <p className="empty-state">
+                    New English words and idioms you learn during practice will
+                    be saved here automatically—with audio playback.
+                  </p>
+                ) : (
+                  <div className="tips-stack">
+                    {allVocab.map((v) => (
+                      <div key={v.id} className="tip-card vocab-card">
+                        <div className="tip-card-top">
+                          <strong className="vocab-word">{v.word}</strong>
+                          <button
+                            type="button"
+                            className="listen-btn"
+                            onClick={() => speakWord(v.word)}
+                          >
+                            🔊 Listen
+                          </button>
+                        </div>
+                        <p className="vocab-meaning">{v.meaning}</p>
+                        <p className="vocab-example">"{v.example}"</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {rightTab === "history" && (
+              <div className="panel-scroll">
+                {progress.sessions.length === 0 ? (
+                  <p className="empty-state">
+                    No saved sessions yet. After speaking, click{" "}
+                    <strong>End &amp; Save</strong> to save your transcript and
+                    export it as a PDF here.
+                  </p>
+                ) : (
+                  <div className="history-cards">
+                    {progress.sessions.map((s) => {
+                      const isOpen = expandedSessionId === s.id;
+                      return (
+                        <div key={s.id} className="history-card">
+                          <button
+                            type="button"
+                            className="history-toggle"
+                            onClick={() =>
+                              setExpandedSessionId(isOpen ? null : s.id)
+                            }
+                          >
+                            <span>
+                              <strong>{MODE_LABELS[s.mode] ?? s.mode}</strong>
+                              {s.topic ? ` · ${s.topic}` : ""}
+                            </span>
+                            <span className="history-meta">
+                              {new Date(s.endedAt).toLocaleString()} ·{" "}
+                              {s.tipsCount} tip{s.tipsCount === 1 ? "" : "s"}{" "}
+                              {isOpen ? "▲" : "▼"}
+                            </span>
+                          </button>
+
+                          {isOpen && (
+                            <div className="history-details">
+                              {s.transcript && s.transcript.length > 0 ? (
+                                <div className="history-transcript">
+                                  {s.transcript.map((line, idx) => (
+                                    <p key={idx} className="history-line">
+                                      <strong>
+                                        {line.source === "user"
+                                          ? "You"
+                                          : "Coach"}
+                                        :
+                                      </strong>{" "}
+                                      {line.text}
+                                    </p>
+                                  ))}
+                                </div>
+                              ) : (
+                                <div className="history-transcript">
+                                  {s.transcriptPreview.map((line, idx) => (
+                                    <p key={idx} className="history-line">
+                                      {line}
+                                    </p>
+                                  ))}
+                                </div>
+                              )}
+
+                              {s.tips.length > 0 && (
+                                <div className="history-tips">
+                                  {s.tips.map((t) => (
+                                    <div key={t.id} className="history-tip">
+                                      <span className="tip-original">
+                                        {t.original}
+                                      </span>{" "}
+                                      →{" "}
+                                      <span className="tip-improved">
+                                        {t.improved}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="history-actions">
+                                <button
+                                  type="button"
+                                  className="btn-small"
+                                  onClick={() =>
+                                    exportSessionPdf({
+                                      modeLabel: MODE_LABELS[s.mode] ?? s.mode,
+                                      topic: s.topic,
+                                      dateIso: s.endedAt,
+                                      focusAreas: progress.focusAreas,
+                                      tips: s.tips,
+                                      vocabulary: s.vocabulary ?? [],
+                                      transcript:
+                                        s.transcript ??
+                                        s.transcriptPreview.map((line) => ({
+                                          source: line.startsWith("You:")
+                                            ? "user"
+                                            : "model",
+                                          text: line.replace(
+                                            /^(You|Coach):\s*/,
+                                            "",
+                                          ),
+                                        })),
+                                    })
+                                  }
+                                >
+                                  Export Summary (PDF)
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
     </div>
   );
 }

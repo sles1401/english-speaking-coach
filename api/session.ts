@@ -1,5 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
-import { buildSystemInstruction, type PracticeMode } from "./_prompts.js";
+import {
+  buildSystemInstruction,
+  type PracticeMode,
+  type RoleplayScenario,
+} from "./_prompts.js";
 
 function getApiKey(): string | undefined {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -24,10 +28,12 @@ export default async function handler(req: any, res: any) {
 
   const {
     mode = "free_chat",
+    roleplayScenario = "coffee_shop",
     customTopic,
     silenceDurationMs = 2200,
   } = (req.body ?? {}) as {
     mode?: PracticeMode;
+    roleplayScenario?: RoleplayScenario;
     customTopic?: string;
     silenceDurationMs?: number;
   };
@@ -40,6 +46,7 @@ export default async function handler(req: any, res: any) {
   try {
     const systemInstruction = buildSystemInstruction({
       mode,
+      roleplayScenario,
       customTopic,
     });
 
@@ -76,6 +83,30 @@ export default async function handler(req: any, res: any) {
               },
             },
             required: ["category", "original", "improved", "explanation"],
+          },
+        },
+        {
+          type: "function",
+          name: "log_vocabulary",
+          description:
+            "Automatically save a useful English word, idiom, or phrase introduced or clarified during conversation to the learner's vocabulary list.",
+          parameters: {
+            type: "object",
+            properties: {
+              word: {
+                type: "string",
+                description: "The English word or phrase.",
+              },
+              meaning: {
+                type: "string",
+                description: "Simple, clear English definition.",
+              },
+              example: {
+                type: "string",
+                description: "A short natural example sentence.",
+              },
+            },
+            required: ["word", "meaning", "example"],
           },
         },
       ],
