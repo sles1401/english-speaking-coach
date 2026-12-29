@@ -166,6 +166,9 @@ export default function App() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const transcriptSourcesRef = useRef<Map<string, "user" | "model">>(
+    new Map(),
+  );
   const sessionRef = useRef<any>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const startedAtRef = useRef<string>("");
@@ -231,6 +234,7 @@ export default function App() {
     setError(null);
     setConnectionState("connecting");
     setTranscripts([]);
+    transcriptSourcesRef.current.clear();
     setTips([]);
     setSessionVocab([]);
     setMuted(holdToTalk);
@@ -307,25 +311,42 @@ export default function App() {
       while (activeSession) {
         for await (const event of activeSession.receive()) {
           if (event.event_type === "output.transcript.start") {
-            upsertTranscript(
-              event.transcript_id,
-              event.source ?? "model",
-              event.text ?? "",
-              false,
-            );
+            const source: "user" | "model" =
+              event.source === "user" ? "user" : "model";
+            if (event.transcript_id) {
+              transcriptSourcesRef.current.set(event.transcript_id, source);
+            }
+            if (event.text) {
+              upsertTranscript(
+                event.transcript_id,
+                source,
+                event.text,
+                false,
+              );
+            }
           } else if (event.event_type === "output.transcript.delta") {
+            const source: "user" | "model" =
+              event.source === "user"
+                ? "user"
+                : transcriptSourcesRef.current.get(event.transcript_id) ??
+                  "model";
             upsertTranscript(
               event.transcript_id,
-              event.source ?? "model",
+              source,
               event.text ?? "",
               false,
             );
           } else if (event.event_type === "output.transcript.stop") {
+            const source: "user" | "model" =
+              event.source === "user"
+                ? "user"
+                : transcriptSourcesRef.current.get(event.transcript_id) ??
+                  "model";
             upsertTranscript(
               event.transcript_id,
-              event.source ?? "model",
+              source,
               event.text ?? "",
-              event.transcription_type === "final",
+              event.transcription_type === "final" || true,
             );
           } else if (
             event.event_type === "function_call" &&
