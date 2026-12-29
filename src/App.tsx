@@ -191,6 +191,7 @@ export default function App() {
   const [loadingMovies, setLoadingMovies] = useState(false);
   const [openSpoilers, setOpenSpoilers] = useState<Record<number, boolean>>({});
   const [showGuide, setShowGuide] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -629,7 +630,7 @@ export default function App() {
   ).length;
 
   return (
-    <div className="app-backdrop">
+    <div className={`app-backdrop ${darkMode ? "dark" : ""}`}>
       <div className="app-shell">
         <header className="header">
           <div className="brand">
@@ -647,6 +648,14 @@ export default function App() {
             </div>
           </div>
           <div className="header-actions">
+            <button
+              type="button"
+              className="btn-small"
+              onClick={() => setDarkMode((d) => !d)}
+              title="Toggle light/dark theme"
+            >
+              {darkMode ? "☀️ Light" : "🌙 Dark"}
+            </button>
             <button
               type="button"
               className="btn-small"
