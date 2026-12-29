@@ -820,12 +820,57 @@ export default function App() {
             <div className="transcript-list">
               {transcripts.length === 0 ? (
                 <div className="empty-hero">
-                  <div className="empty-art">🎙️</div>
+                  <div className="empty-svg" aria-hidden="true">
+                    <svg width="56" height="56" viewBox="0 0 56 56" fill="none">
+                      <circle
+                        cx="28"
+                        cy="28"
+                        r="27"
+                        fill="url(#sfGrad)"
+                        fillOpacity="0.16"
+                        stroke="url(#sfGrad)"
+                        strokeWidth="1.5"
+                      />
+                      <rect
+                        x="23"
+                        y="15"
+                        width="10"
+                        height="18"
+                        rx="5"
+                        fill="url(#sfGrad)"
+                      />
+                      <path
+                        d="M18 27C18 32.5228 22.4772 37 28 37C33.5228 37 38 32.5228 38 27"
+                        stroke="#A5B4FC"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M28 37V42M23 42H33"
+                        stroke="#A5B4FC"
+                        strokeWidth="2.2"
+                        strokeLinecap="round"
+                      />
+                      <defs>
+                        <linearGradient
+                          id="sfGrad"
+                          x1="8"
+                          y1="8"
+                          x2="48"
+                          y2="48"
+                          gradientUnits="userSpaceOnUse"
+                        >
+                          <stop stopColor="#6366F1" />
+                          <stop offset="1" stopColor="#A855F7" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                  </div>
+                  <h3>Ready when you are</h3>
                   <p>
-                    Press <strong>Start Voice Practice</strong> and speak
-                    naturally. Your messages appear on the{" "}
-                    <strong>right</strong>, and SpeakFlow Coach replies on the{" "}
-                    <strong>left</strong>.
+                    Click <strong>Start Voice Practice</strong> and speak at your
+                    own pace. Your messages appear on the <strong>right</strong>
+                    , and SpeakFlow Coach replies on the <strong>left</strong>.
                   </p>
                 </div>
               ) : (
@@ -882,7 +927,7 @@ export default function App() {
           </section>
 
           <section className="panel">
-            <div className="panel-header-row">
+            <div className="panel-header-row right-header">
               <div className="tab-group" role="tablist">
                 <button
                   type="button"
@@ -909,7 +954,7 @@ export default function App() {
                   className={`tab-btn ${rightTab === "grammar" ? "active" : ""}`}
                   onClick={() => setRightTab("grammar")}
                 >
-                  Grammar (16)
+                  16 Tenses
                 </button>
                 <button
                   type="button"
@@ -932,7 +977,8 @@ export default function App() {
               </div>
               <button
                 type="button"
-                className="btn-small"
+                className="btn-small export-pill"
+                title="Download PDF study report"
                 onClick={() => {
                   const hasCurrent =
                     transcripts.length > 0 ||
