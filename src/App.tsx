@@ -190,6 +190,7 @@ export default function App() {
   const [movies, setMovies] = useState<MovieRec[]>([]);
   const [loadingMovies, setLoadingMovies] = useState(false);
   const [openSpoilers, setOpenSpoilers] = useState<Record<number, boolean>>({});
+  const [showGuide, setShowGuide] = useState(false);
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -645,20 +646,29 @@ export default function App() {
               </p>
             </div>
           </div>
-          <div className="status-pill">
-            <span className={`status-dot ${connectionState}`} />
-            {connectionState === "idle" && "Ready to Practice"}
-            {connectionState === "connecting" && "Connecting Studio..."}
-            {connectionState === "connected" && (
-              <span className="wave-inline">
-                Live Voice
-                <span className="wave-bars" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
+          <div className="header-actions">
+            <button
+              type="button"
+              className="btn-small"
+              onClick={() => setShowGuide(true)}
+            >
+              ❓ User Guide
+            </button>
+            <div className="status-pill">
+              <span className={`status-dot ${connectionState}`} />
+              {connectionState === "idle" && "Ready to Practice"}
+              {connectionState === "connecting" && "Connecting Studio..."}
+              {connectionState === "connected" && (
+                <span className="wave-inline">
+                  Live Voice
+                  <span className="wave-bars" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
                 </span>
-              </span>
-            )}
+              )}
+            </div>
           </div>
         </header>
 
@@ -1355,6 +1365,99 @@ export default function App() {
           </section>
         </main>
       </div>
+
+      {showGuide && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="SpeakFlow User Guide"
+          onClick={() => setShowGuide(false)}
+        >
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header-row">
+              <h2>SpeakFlow User Guide</h2>
+              <button
+                type="button"
+                className="btn-small"
+                onClick={() => setShowGuide(false)}
+              >
+                Close ✕
+              </button>
+            </div>
+
+            <div className="guide-body">
+              <section className="guide-section">
+                <h3>1. Quick Start (3 Steps)</h3>
+                <ol className="guide-list">
+                  <li>
+                    Choose a <strong>Practice Mode</strong>,{" "}
+                    <strong>Thinking Pause</strong> (2.2s–3.5s recommended), and
+                    optional <strong>Quick Topic</strong>.
+                  </li>
+                  <li>
+                    Click <strong>Start Voice Practice</strong> and allow
+                    microphone access. Your speech appears on the{" "}
+                    <strong>right</strong>; SpeakFlow Coach replies on the{" "}
+                    <strong>left</strong>.
+                  </li>
+                  <li>
+                    Click <strong>End &amp; Save</strong> when finished to store
+                    your transcript, tips, and vocabulary in{" "}
+                    <strong>History</strong>.
+                  </li>
+                </ol>
+              </section>
+
+              <section className="guide-section">
+                <h3>2. Features That Help You Speak Without Pressure</h3>
+                <ul className="guide-list">
+                  <li>
+                    <strong>Hold Mic (Push-to-Talk):</strong> Turn{" "}
+                    <em>Hold Mic: ON</em> to keep your mic muted while you
+                    think. Hold <strong>Hold to Speak</strong> (or{" "}
+                    <strong>Spacebar</strong>) only while talking.
+                  </li>
+                  <li>
+                    <strong>English-Only Coach:</strong> Even if you use an
+                    Indonesian word when stuck, the coach stays in English,
+                    gives you the natural phrase, and keeps the topic going.
+                  </li>
+                  <li>
+                    <strong>Feedback &amp; Pronunciation:</strong> Grammar,
+                    phrasing, and pronunciation tips appear silently in the{" "}
+                    <strong>Feedback</strong> tab with a{" "}
+                    <strong>🔊 Listen</strong> button.
+                  </li>
+                  <li>
+                    <strong>Vocab &amp; Grammar (16):</strong> New words save
+                    automatically to <strong>Vocab</strong>, and{" "}
+                    <strong>Grammar (16)</strong> lets you search all 16 tenses
+                    and click <strong>Practice</strong> to drill any tense.
+                  </li>
+                  <li>
+                    <strong>Movies (with Spoilers) &amp; PDF Export:</strong>{" "}
+                    Generate English-learning movie picks with spoilers in the{" "}
+                    <strong>Movies</strong> tab, and click{" "}
+                    <strong>Export PDF</strong> anytime to download a clean
+                    study report.
+                  </li>
+                </ul>
+              </section>
+
+              <section className="guide-section">
+                <h3>3. 10-Minute Daily Routine</h3>
+                <p className="guide-note">
+                  <strong>2 min:</strong> Warm up on a Quick Topic with Hold Mic
+                  ON → <strong>5 min:</strong> Complete one Roleplay scenario →{" "}
+                  <strong>3 min:</strong> Review Feedback &amp; Vocab, click
+                  Listen on new phrases, and End &amp; Save.
+                </p>
+              </section>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
