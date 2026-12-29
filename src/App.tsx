@@ -77,6 +77,8 @@ export default function App() {
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("idle");
   const [muted, setMuted] = useState(false);
+  const [holdToTalk, setHoldToTalk] = useState(false);
+  const [isHoldingMic, setIsHoldingMic] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [tips, setTips] = useState<LanguageTip[]>([]);
@@ -152,7 +154,8 @@ export default function App() {
     setConnectionState("connecting");
     setTranscripts([]);
     setTips([]);
-    setMuted(false);
+    setMuted(holdToTalk);
+    setIsHoldingMic(false);
 
     try {
       const res = await fetch("/api/session", {
@@ -196,6 +199,9 @@ export default function App() {
         { timeout_ms: 30_000 },
       );
       sessionRef.current = session;
+      if (holdToTalk) {
+        session.transport?.setAudioEnabled?.(false);
+      }
       setConnectionState("connected");
 
       void listenLoop(clientAi, interactionId, transport, session);
@@ -344,6 +350,57 @@ export default function App() {
     sessionRef.current?.transport?.setAudioEnabled?.(!next);
   }
 
+  function startHoldMic() {
+    if (connectionState !== "connected" || !holdToTalk) return;
+    setIsHoldingMic(true);
+    setMuted(false);
+    sessionRef.current?.transport?.setAudioEnabled?.(true);
+  }
+
+  function stopHoldMic() {
+    if (!holdToTalk) return;
+    setIsHoldingMic(false);
+    setMuted(true);
+    sessionRef.current?.transport?.setAudioEnabled?.(false);
+  }
+
+  function toggleHoldToTalkMode() {
+    const next = !holdToTalk;
+    setHoldToTalk(next);
+    setIsHoldingMic(false);
+    if (connectionState === "connected") {
+      setMuted(next);
+      sessionRef.current?.transport?.setAudioEnabled?.(!next);
+    }
+  }
+
+  useEffect(() => {
+    if (connectionState !== "connected" || !holdToTalk) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== "Space" || e.repeat) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      startHoldMic();
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      e.preventDefault();
+      stopHoldMic();
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+    };
+  }, [connectionState, holdToTalk]);
+
   async function sendTextMessage(e: React.FormEvent) {
     e.preventDefault();
     const text = textDraft.trim();
@@ -429,6 +486,14 @@ export default function App() {
         </div>
 
         <div className="btn-row">
+          <button
+            type="button"
+            className={holdToTalk ? "primary" : ""}
+            onClick={toggleHoldToTalkMode}
+            title="Keep mic muted until you hold the Speak button or Spacebar"
+          >
+            {holdToTalk ? "Hold Mic: ON" : "Hold Mic: OFF"}
+          </button>
           {connectionState === "idle" ? (
             <button
               className="primary"
@@ -439,9 +504,14 @@ export default function App() {
             </button>
           ) : (
             <>
-              <button onClick={toggleMute} disabled={connectionState !== "connected"}>
-                {muted ? "Unmute Mic" : "Mute Mic"}
-              </button>
+              {!holdToTalk && (
+                <button
+                  onClick={toggleMute}
+                  disabled={connectionState !== "connected"}
+                >
+                  {muted ? "Unmute Mic" : "Mute Mic"}
+                </button>
+              )}
               <button className="danger" onClick={endSession}>
                 End &amp; Save Session
               </button>
@@ -475,6 +545,21 @@ export default function App() {
               ))
             )}
           </div>
+
+          {holdToTalk && connectionState === "connected" && (
+            <button
+              type="button"
+              className={`hold-mic-btn ${isHoldingMic ? "holding" : ""}`}
+              onPointerDown={startHoldMic}
+              onPointerUp={stopHoldMic}
+              onPointerLeave={stopHoldMic}
+              onPointerCancel={stopHoldMic}
+            >
+              {isHoldingMic
+                ? "Listening... Release when done"
+                : "Hold to Speak (or hold Spacebar)"}
+            </button>
+          )}
 
           <form className="text-input-row" onSubmit={sendTextMessage}>
             <input
