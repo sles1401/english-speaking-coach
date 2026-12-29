@@ -249,6 +249,7 @@ button.danger {
 
 .panel-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -281,6 +282,7 @@ button.danger {
 
 .transcript-list {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -388,11 +390,10 @@ button.danger {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 260px;
-  overflow-y: auto;
 }
 
 .history-card {
+  flex-shrink: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 10px;
