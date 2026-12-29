@@ -714,11 +714,19 @@ export default function App() {
           </div>
 
           <div className="field">
-            <label htmlFor="topic-input">Topic (optional)</label>
+            <label htmlFor="topic-input">
+              {mode === "job_interview"
+                ? "Target Role (optional)"
+                : "Topic (optional)"}
+            </label>
             <input
               id="topic-input"
               type="text"
-              placeholder="e.g., Ordering coffee or talking about movies"
+              placeholder={
+                mode === "job_interview"
+                  ? "e.g., Frontend Developer, Product Manager"
+                  : "e.g., Ordering coffee or talking about movies"
+              }
               value={customTopic}
               disabled={connectionState !== "idle"}
               onChange={(e) => setCustomTopic(e.target.value)}
@@ -760,7 +768,7 @@ export default function App() {
           </div>
         </section>
 
-        {mode !== "roleplay" && (
+        {(mode === "free_chat" || mode === "discord_hangout") && (
           <section className="topic-strip" aria-label="Quick Topics">
             <span className="topic-strip-label">Quick Topics:</span>
             {QUICK_TOPICS.map((topic) => (
