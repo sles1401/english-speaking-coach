@@ -27,21 +27,21 @@
 
 .app-backdrop.dark {
   color-scheme: dark;
-  --primary: hsl(5, 85%, 68%);
-  --primary-soft: hsl(5, 40%, 18%);
-  --primary-ring: hsl(5, 85%, 68%);
+  --primary: hsl(5, 78%, 58%);
+  --primary-soft: hsla(5, 65%, 55%, 0.16);
+  --primary-ring: hsla(5, 85%, 68%, 0.5);
   --secondary: hsl(220, 20%, 85%);
   --bg: hsl(222, 30%, 7%);
-  --surface: hsl(222, 25%, 10%);
-  --surface-2: hsl(222, 20%, 14%);
-  --border: hsl(222, 20%, 18%);
-  --text: hsl(20, 15%, 95%);
-  --muted: hsl(20, 10%, 65%);
+  --surface: hsl(222, 25%, 11%);
+  --surface-2: hsl(222, 20%, 15%);
+  --border: hsl(222, 20%, 20%);
+  --text: hsl(20, 15%, 96%);
+  --muted: hsl(215, 14%, 74%);
   --hero-gradient: linear-gradient(
     135deg,
-    hsla(5, 85%, 68%, 0.12) 0%,
-    hsl(222, 30%, 8%) 55%,
-    hsl(222, 35%, 12%) 100%
+    hsla(5, 85%, 68%, 0.14) 0%,
+    hsl(222, 30%, 7%) 55%,
+    hsl(222, 35%, 11%) 100%
   );
   --shadow-soft: 0 8px 28px -6px hsla(0, 0%, 0%, 0.55);
   --shadow-card: 0 2px 14px -2px hsla(0, 0%, 0%, 0.4);
@@ -72,9 +72,10 @@ h3 {
 
 .app-backdrop {
   min-height: 100vh;
-  background: var(--hero-gradient);
+  background-color: var(--bg);
+  background-image: var(--hero-gradient);
   color: var(--text);
-  transition: background 0.25s ease, color 0.25s ease;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 .app-shell {
