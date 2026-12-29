@@ -691,6 +691,70 @@ button.danger {
   font-style: italic;
 }
 
+.grammar-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.grammar-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grammar-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.try-tense-btn {
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(129, 140, 248, 0.45);
+}
+
+.grammar-title {
+  font-size: 0.98rem;
+  color: var(--text);
+}
+
+.grammar-formula {
+  display: block;
+  font-size: 0.78rem;
+  color: #a5b4fc;
+  background: rgba(15, 23, 42, 0.6);
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+
+.grammar-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.ex-tag {
+  display: inline-block;
+  width: 16px;
+  font-weight: 700;
+}
+
+.ex-tag.pos {
+  color: #6ee7b7;
+}
+
+.ex-tag.neg {
+  color: #fca5a5;
+}
+
+.ex-tag.q {
+  color: #93c5fd;
+}
+
 .focus-list {
   margin: 0;
   padding-left: 18px;

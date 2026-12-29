@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GoogleGenAI, InteractionWebRTCTransport } from "@google/genai";
 import { exportSessionPdf } from "./pdfExport";
+import { SIXTEEN_TENSES, type TenseEntry } from "./grammarData";
 
 type PracticeMode =
   | "free_chat"
@@ -168,9 +169,13 @@ export default function App() {
   const [expandedSessionId, setExpandedSessionId] = useState<string | null>(
     null,
   );
-  const [rightTab, setRightTab] = useState<"feedback" | "vocab" | "history">(
-    "feedback",
-  );
+  const [rightTab, setRightTab] = useState<
+    "feedback" | "vocab" | "grammar" | "history"
+  >("feedback");
+  const [grammarFilter, setGrammarFilter] = useState<
+    "All" | TenseEntry["group"]
+  >("All");
+  const [grammarQuery, setGrammarQuery] = useState("");
   const [textDraft, setTextDraft] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -844,6 +849,15 @@ export default function App() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={rightTab === "grammar"}
+                  className={`tab-btn ${rightTab === "grammar" ? "active" : ""}`}
+                  onClick={() => setRightTab("grammar")}
+                >
+                  Grammar (16)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={rightTab === "history"}
                   className={`tab-btn ${rightTab === "history" ? "active" : ""}`}
                   onClick={() => setRightTab("history")}
@@ -973,6 +987,101 @@ export default function App() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+
+            {rightTab === "grammar" && (
+              <div className="panel-scroll">
+                <div className="grammar-toolbar">
+                  <input
+                    type="text"
+                    placeholder="Search tense or example (e.g. Past, don't, will)..."
+                    value={grammarQuery}
+                    onChange={(e) => setGrammarQuery(e.target.value)}
+                  />
+                  <div className="grammar-filters">
+                    {(
+                      [
+                        "All",
+                        "Present",
+                        "Past",
+                        "Future",
+                        "Past Future",
+                      ] as const
+                    ).map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        className={`topic-chip ${grammarFilter === g ? "active" : ""}`}
+                        onClick={() => setGrammarFilter(g)}
+                      >
+                        {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="tips-stack">
+                  {SIXTEEN_TENSES.filter((t) => {
+                    const matchesGroup =
+                      grammarFilter === "All" || t.group === grammarFilter;
+                    const q = grammarQuery.trim().toLowerCase();
+                    const matchesQuery =
+                      !q ||
+                      t.name.toLowerCase().includes(q) ||
+                      t.whenToUse.toLowerCase().includes(q) ||
+                      t.examples.positive.toLowerCase().includes(q) ||
+                      t.examples.negative.toLowerCase().includes(q);
+                    return matchesGroup && matchesQuery;
+                  }).map((tense) => (
+                    <div key={tense.id} className="tip-card grammar-card">
+                      <div className="tip-card-top">
+                        <span className="tip-badge">
+                          #{tense.id} · {tense.group}
+                        </span>
+                        <div className="grammar-actions">
+                          <button
+                            type="button"
+                            className="listen-btn"
+                            onClick={() => speakWord(tense.examples.positive)}
+                            title="Hear example"
+                          >
+                            🔊 Listen
+                          </button>
+                          <button
+                            type="button"
+                            className="listen-btn try-tense-btn"
+                            disabled={connectionState !== "idle"}
+                            onClick={() => {
+                              setMode("targeted_drill");
+                              setCustomTopic(tense.practiceTopic);
+                            }}
+                            title="Load this tense as your practice topic"
+                          >
+                            Practice
+                          </button>
+                        </div>
+                      </div>
+                      <strong className="grammar-title">{tense.name}</strong>
+                      <code className="grammar-formula">{tense.formula}</code>
+                      <p className="tip-explanation">{tense.whenToUse}</p>
+                      <div className="grammar-examples">
+                        <div>
+                          <span className="ex-tag pos">+</span>{" "}
+                          {tense.examples.positive}
+                        </div>
+                        <div>
+                          <span className="ex-tag neg">−</span>{" "}
+                          {tense.examples.negative}
+                        </div>
+                        <div>
+                          <span className="ex-tag q">?</span>{" "}
+                          {tense.examples.question}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 
