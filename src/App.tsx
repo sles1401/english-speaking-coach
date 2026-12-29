@@ -165,8 +165,6 @@ export default function App() {
   const [connectionState, setConnectionState] =
     useState<ConnectionState>("idle");
   const [muted, setMuted] = useState(false);
-  const [holdToTalk, setHoldToTalk] = useState(false);
-  const [isHoldingMic, setIsHoldingMic] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [transcripts, setTranscripts] = useState<TranscriptEntry[]>([]);
   const [tips, setTips] = useState<LanguageTip[]>([]);
@@ -267,8 +265,7 @@ export default function App() {
     transcriptSourcesRef.current.clear();
     setTips([]);
     setSessionVocab([]);
-    setMuted(holdToTalk);
-    setIsHoldingMic(false);
+    setMuted(false);
 
     try {
       const res = await fetch("/api/session", {
@@ -317,9 +314,6 @@ export default function App() {
         { timeout_ms: 30_000 },
       );
       sessionRef.current = session;
-      if (holdToTalk) {
-        session.transport?.setAudioEnabled?.(false);
-      }
       setConnectionState("connected");
 
       void listenLoop(clientAi, interactionId, transport, session);
@@ -536,57 +530,6 @@ export default function App() {
     sessionRef.current?.transport?.setAudioEnabled?.(!next);
   }
 
-  function startHoldMic() {
-    if (connectionState !== "connected" || !holdToTalk) return;
-    setIsHoldingMic(true);
-    setMuted(false);
-    sessionRef.current?.transport?.setAudioEnabled?.(true);
-  }
-
-  function stopHoldMic() {
-    if (!holdToTalk) return;
-    setIsHoldingMic(false);
-    setMuted(true);
-    sessionRef.current?.transport?.setAudioEnabled?.(false);
-  }
-
-  function toggleHoldToTalkMode() {
-    const next = !holdToTalk;
-    setHoldToTalk(next);
-    setIsHoldingMic(false);
-    if (connectionState === "connected") {
-      setMuted(next);
-      sessionRef.current?.transport?.setAudioEnabled?.(!next);
-    }
-  }
-
-  useEffect(() => {
-    if (connectionState !== "connected" || !holdToTalk) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      e.preventDefault();
-      startHoldMic();
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== "Space") return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      e.preventDefault();
-      stopHoldMic();
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-    };
-  }, [connectionState, holdToTalk]);
-
   async function sendTextMessage(e: React.FormEvent) {
     e.preventDefault();
     const text = textDraft.trim();
@@ -635,7 +578,7 @@ export default function App() {
         <header className="header">
           <div className="brand">
             <div
-              className={`voice-orb ${connectionState} ${isHoldingMic ? "speaking" : ""}`}
+              className={`voice-orb ${connectionState}`}
               aria-hidden="true"
             >
               <span className="orb-core" />
@@ -743,14 +686,6 @@ export default function App() {
           </div>
 
           <div className="btn-row">
-            <button
-              type="button"
-              className={holdToTalk ? "primary" : ""}
-              onClick={toggleHoldToTalkMode}
-              title="Keep mic muted until you hold the Speak button or Spacebar"
-            >
-              {holdToTalk ? "Hold Mic: ON" : "Hold Mic: OFF"}
-            </button>
             {connectionState === "idle" ? (
               <button
                 className="primary glow-btn"
@@ -761,14 +696,12 @@ export default function App() {
               </button>
             ) : (
               <>
-                {!holdToTalk && (
-                  <button
-                    onClick={toggleMute}
-                    disabled={connectionState !== "connected"}
-                  >
-                    {muted ? "Unmute Mic" : "Mute Mic"}
-                  </button>
-                )}
+                <button
+                  onClick={toggleMute}
+                  disabled={connectionState !== "connected"}
+                >
+                  {muted ? "Unmute Mic" : "Mute Mic"}
+                </button>
                 <button className="danger" onClick={endSession}>
                   End &amp; Save
                 </button>
@@ -902,21 +835,6 @@ export default function App() {
               )}
               <div ref={transcriptEndRef} />
             </div>
-
-            {holdToTalk && connectionState === "connected" && (
-              <button
-                type="button"
-                className={`hold-mic-btn ${isHoldingMic ? "holding" : ""}`}
-                onPointerDown={startHoldMic}
-                onPointerUp={stopHoldMic}
-                onPointerLeave={stopHoldMic}
-                onPointerCancel={stopHoldMic}
-              >
-                {isHoldingMic
-                  ? "Listening... Release when done"
-                  : "Hold to Speak (or hold Spacebar)"}
-              </button>
-            )}
 
             <form className="text-input-row" onSubmit={sendTextMessage}>
               <input
@@ -1476,10 +1394,9 @@ export default function App() {
                 <h3>2. Features That Help You Speak Without Pressure</h3>
                 <ul className="guide-list">
                   <li>
-                    <strong>Hold Mic (Push-to-Talk):</strong> Turn{" "}
-                    <em>Hold Mic: ON</em> to keep your mic muted while you
-                    think. Hold <strong>Hold to Speak</strong> (or{" "}
-                    <strong>Spacebar</strong>) only while talking.
+                    <strong>Thinking Pause:</strong> Choose{" "}
+                    <em>Relaxed (2.2s)</em> or <em>Extra Patient (3.5s)</em> so
+                    the coach waits patiently while you pause to think.
                   </li>
                   <li>
                     <strong>English-Only Coach:</strong> Even if you use an
@@ -1511,8 +1428,8 @@ export default function App() {
               <section className="guide-section">
                 <h3>3. 10-Minute Daily Routine</h3>
                 <p className="guide-note">
-                  <strong>2 min:</strong> Warm up on a Quick Topic with Hold Mic
-                  ON → <strong>5 min:</strong> Complete one Roleplay scenario →{" "}
+                  <strong>2 min:</strong> Warm up on a Quick Topic →{" "}
+                  <strong>5 min:</strong> Complete one Roleplay scenario →{" "}
                   <strong>3 min:</strong> Review Feedback &amp; Vocab, click
                   Listen on new phrases, and End &amp; Save.
                 </p>

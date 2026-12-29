@@ -670,26 +670,6 @@ button.danger {
   flex: 1;
 }
 
-.hold-mic-btn {
-  width: 100%;
-  padding: 13px 16px;
-  border-radius: 0.5rem;
-  border: 1px dashed var(--primary);
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-size: 0.95rem;
-  font-weight: 700;
-  user-select: none;
-  touch-action: none;
-}
-
-.hold-mic-btn.holding {
-  background: var(--success);
-  border-style: solid;
-  border-color: var(--success);
-  color: #ffffff;
-}
-
 .tip-card {
   background: var(--surface-2);
   border: 1px solid var(--border);
